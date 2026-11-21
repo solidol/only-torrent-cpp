@@ -1,0 +1,31 @@
+// +------------------------------------------------------------------+
+// | EN  Embeds executable icons and Windows version metadata.       |
+// | UK  Вбудовує іконки й метадані версії Windows у виконуваний файл. |
+// +------------------------------------------------------------------+
+#pragma code_page(65001)
+#include <windows.h>
+#include "ClientVersion.h"
+#include "Icons.rc"
+
+1 VERSIONINFO
+FILEVERSION OT_VERSION_NUMBERS
+PRODUCTVERSION OT_VERSION_NUMBERS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Only Torrent"
+            VALUE "FileVersion", OT_VERSION_TEXT
+            VALUE "OriginalFilename", "otorrent.exe"
+            VALUE "ProductName", "Only Torrent"
+            VALUE "ProductVersion", OT_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

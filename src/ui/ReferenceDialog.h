@@ -1,0 +1,20 @@
+// +--------------------------------------------------------------+
+// | EN  Declares the function that opens modal form previews.    |
+// | UK  Оголошує функцію відкриття модальних форм для перегляду. |
+// +--------------------------------------------------------------+
+#pragma once
+#include "FormLayout.h"
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+
+void ShowReferenceDialog(HWND owner, ReferenceWindow window, bool dark = false);
+
+struct TorrentDestination {
+    std::filesystem::path folder;
+    bool start;
+};
+
+std::optional<TorrentDestination> ChooseTorrentDestination(HWND owner, bool dark,
+    const std::wstring& name, std::int64_t size);
