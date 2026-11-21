@@ -112,6 +112,8 @@ LRESULT MainWindow::OnNotify(UINT, WPARAM, LPARAM lParam, BOOL& handled)
     }
     LRESULT result{};
     handled = layout_.Notify(notification, result);
+    if (notification.code == TCN_SELCHANGE && notification.hwndFrom == layout_.Find(L"PageControlDetails"))
+        UpdateTrackers(ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED));
     return result;
 }
 

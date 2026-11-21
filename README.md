@@ -20,6 +20,8 @@
 
 Версія задається у `version.json` у форматі `Major.Minor.Release.Build`. Стартова версія — `0.0.0.1`. Кожна збірка клієнта в MSBuild або Visual Studio резервує наступний Build і записує його в EXE. Лічильник наскрізний, включно з невдалими компіляціями. `tools/version.ps1 -NextRelease` змінює Release, після 10 піднімає Minor і встановлює Release 1. Major змінюється вручну.
 
+Для перевірки трекерів зібрати ціль `otorrent_tracker_test` у конфігурації Release і виконати `python tests/trackers.py build/Release/otorrent_tracker_test.exe out/Release`. Тест перевіряє успішну відповідь, наступне звернення та помилку через локальний HTTP-трекер.
+
 - [Правила розробки](AGENTS.md)
 - [План перенесення і пріоритети](docs/ROADMAP.md)
 - [Архітектура та структура коду](docs/ARCHITECTURE.md)

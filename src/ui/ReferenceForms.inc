@@ -128,8 +128,11 @@ constexpr Item FormMainListViewFiles[] = {
     {L"Пріоритет", 140},
 };
 constexpr Item FormMainListViewTrackers[] = {
-    {L"Адреса трекера", 600},
-    {L"Примітка", 260},
+    {L"Адреса трекера", 350},
+    {L"Локальна адреса", 165},
+    {L"Стан", 115},
+    {L"Наступне звернення", 145},
+    {L"Помилка / примітка", 290},
 };
 constexpr Item FormMainListViewTorrents[] = {
     {L"", 32},
@@ -171,7 +174,7 @@ constexpr Node FormMainNodes[] = {
     {Kind::TabSheet, 15, L"TabSheetFiles", L"Файли", {0, 0, -1, -1}, Align::None, 3, 3, 5, -1, 0, nullptr, 0, L""},
     {Kind::ListView, 22, L"ListViewFiles", L"", {0, 0, 250, 150}, Align::Client, 3, 7, -1, -1, 0, FormMainListViewFiles, 3, L""},
     {Kind::TabSheet, 15, L"TabSheetTrackers", L"Трекери", {0, 0, -1, -1}, Align::None, 3, 3, 4, -1, 0, nullptr, 0, L""},
-    {Kind::ListView, 24, L"ListViewTrackers", L"", {0, 0, 250, 150}, Align::Client, 3, 7, -1, -1, 0, FormMainListViewTrackers, 2, L""},
+    {Kind::ListView, 24, L"ListViewTrackers", L"", {0, 0, 250, 150}, Align::Client, 3, 7, -1, -1, 0, FormMainListViewTrackers, 5, L""},
     {Kind::TabSheet, 15, L"TabSheetSpeed", L"Швидкість", {0, 0, -1, -1}, Align::None, 3, 3, 2, -1, 0, nullptr, 0, L""},
     {Kind::PaintBox, 26, L"PaintBoxSpeed", L"", {0, 0, 105, 105}, Align::Client, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::TabSheet, 15, L"TabSheetLog", L"Журнал", {0, 0, -1, -1}, Align::None, 3, 3, 0, -1, 0, nullptr, 0, L""},

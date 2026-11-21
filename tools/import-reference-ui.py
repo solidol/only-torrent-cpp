@@ -87,6 +87,9 @@ def emit_form(nodes):
                 items.append((pascal_text(caption[1]) if caption else "", int(width[1]) if width else 50))
         if "Items.Strings" in props:
             items.extend((pascal_text(value), 0) for value in re.findall(r"'(?:[^']|'')*'", props["Items.Strings"]))
+        if name == "ListViewTrackers":
+            items = [("Адреса трекера", 350), ("Локальна адреса", 165), ("Стан", 115),
+                     ("Наступне звернення", 145), ("Помилка / примітка", 290)]
         if items:
             items_by_index[index] = items
             output.append(f"constexpr Item {form_name}{name}[] = {{")

@@ -5,6 +5,7 @@
 #include "TorrentSession.h"
 #include "TorrentSource.h"
 #include <stdexcept>
+#include <libtorrent/announce_entry.hpp>
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/session.hpp>
 #include <libtorrent/torrent_status.hpp>
@@ -81,4 +82,45 @@ std::vector<std::uint8_t> TorrentSession::Pieces(int task)
     for (int i = 0; i < bits.size(); ++i)
         pieces[i] = bits[lt::piece_index_t(i)];
     return pieces;
+}
+
+std::vector<TrackerSnapshot> TorrentSession::Trackers(int task) const
+{
+    if (!state_ || task < 0 || static_cast<std::size_t>(task) >= state_->handles.size()) return {};
+    const auto& handle = state_->handles[task];
+    const bool paused = bool(handle.status(lt::status_flags_t{}).flags & lt::torrent_flags::paused);
+    const auto entries = handle.trackers();
+    const auto now = lt::clock_type::now();
+    std::vector<TrackerSnapshot> snapshots;
+    for (const auto& tracker : entries) {
+        if (tracker.endpoints.empty()) {
+            snapshots.push_back({tracker.url});
+            continue;
+        }
+        for (const auto& endpoint : tracker.endpoints) {
+            TrackerSnapshot snapshot{tracker.url};
+            const auto address = endpoint.local_endpoint.address();
+            snapshot.endpoint = address.is_v6() ? "[" + address.to_string() + "]" : address.to_string();
+            snapshot.endpoint += ":" + std::to_string(endpoint.local_endpoint.port());
+            if (!endpoint.enabled) snapshot.state = TrackerState::Disabled;
+            else if (endpoint.updating) snapshot.state = TrackerState::Announcing;
+            else if (endpoint.last_error || endpoint.fails) snapshot.state = TrackerState::Failed;
+            else if (endpoint.start_sent) snapshot.state = TrackerState::Responded;
+
+            if (endpoint.last_error) snapshot.message = endpoint.last_error.message();
+            if (!endpoint.message.empty()) {
+                if (!snapshot.message.empty()) snapshot.message += ": ";
+                snapshot.message += endpoint.message;
+            }
+            if (!paused && endpoint.enabled && !endpoint.updating &&
+                endpoint.next_announce != lt::time_point32::min() &&
+                endpoint.next_announce != lt::time_point32::max()) {
+                const auto earliest = (std::max)(endpoint.next_announce, endpoint.min_announce);
+                if (earliest != lt::time_point32::max())
+                    snapshot.nextAnnounceSeconds = (std::max)(std::int64_t{0}, lt::total_seconds(earliest - now));
+            }
+            snapshots.push_back(std::move(snapshot));
+        }
+    }
+    return snapshots;
 }

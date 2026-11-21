@@ -40,6 +40,7 @@ private:
     void UpdateTransfers();
     void UpdateTransferCommands();
     void UpdateTransferDetails();
+    void UpdateTrackers(int task);
     LRESULT DrawTransferList(NMLVCUSTOMDRAW& drawing);
     void SetSelectedRunning(bool running);
     LRESULT OnCreate(UINT, WPARAM, LPARAM, BOOL& handled);

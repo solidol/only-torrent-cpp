@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,14 @@ struct TorrentSnapshot {
     int progress{}, seeds{}, peers{}, downloadRate{}, uploadRate{};
 };
 
+enum class TrackerState { Waiting, Announcing, Responded, Failed, Disabled };
+
+struct TrackerSnapshot {
+    std::string url, endpoint, message;
+    TrackerState state{TrackerState::Waiting};
+    std::optional<std::int64_t> nextAnnounceSeconds;
+};
+
 class TorrentSession {
 public:
     TorrentSession();
@@ -25,6 +34,7 @@ public:
     void SetRunning(int task, bool running);
     std::vector<TorrentSnapshot> Snapshot();
     std::vector<std::uint8_t> Pieces(int task);
+    std::vector<TrackerSnapshot> Trackers(int task) const;
 
 private:
     struct State;
