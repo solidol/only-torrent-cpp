@@ -2,6 +2,7 @@
 // | EN  Updates the tracker tab from live announce results.               |
 // | UK  Оновлює вкладку трекерів за поточними результатами звернень.      |
 // +-----------------------------------------------------------------------+
+#include "Localization.h"
 #include "MainWindow.h"
 #include <array>
 
@@ -18,13 +19,13 @@ std::wstring FromUtf8(const std::string& text)
 const wchar_t* StateText(TrackerState state)
 {
     switch (state) {
-    case TrackerState::Announcing: return L"Звернення…";
-    case TrackerState::Responded: return L"Відповів";
-    case TrackerState::Failed: return L"Помилка";
-    case TrackerState::Disabled: return L"Вимкнено";
-    case TrackerState::Waiting: return L"Очікування";
+    case TrackerState::Announcing: return Tr(L"ui.tracker.announcing");
+    case TrackerState::Responded: return Tr(L"ui.tracker.responded");
+    case TrackerState::Failed: return Tr(L"ui.tracker.failed");
+    case TrackerState::Disabled: return Tr(L"ui.tracker.disabled");
+    case TrackerState::Waiting: return Tr(L"ui.tracker.waiting");
     }
-    return L"—";
+    return Tr(L"ui.tracker.unavailable");
 }
 }
 
@@ -39,7 +40,7 @@ void MainWindow::UpdateTrackers(int task)
     for (int row = 0; row < static_cast<int>(trackers.size()); ++row) {
         const auto& tracker = trackers[row];
         const auto next = tracker.nextAnnounceSeconds ?
-            std::to_wstring(*tracker.nextAnnounceSeconds) + L" с" : L"—";
+            TrFormat(L"ui.tracker.seconds", {std::to_wstring(*tracker.nextAnnounceSeconds)}) : Tr(L"ui.tracker.unavailable");
         std::array<std::wstring, 5> cells{FromUtf8(tracker.url), FromUtf8(tracker.endpoint),
             StateText(tracker.state), next, FromUtf8(tracker.message)};
         if (row == ListView_GetItemCount(list)) {

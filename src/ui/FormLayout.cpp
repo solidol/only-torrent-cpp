@@ -2,6 +2,7 @@
 // | EN  Creates, arranges and styles controls from reference layouts.  |
 // | UK  Створює, розміщує й оформлює контролі за описами форм еталона. |
 // +--------------------------------------------------------------------+
+#include "Localization.h"
 #include "FormLayout.h"
 #include "ClientVersion.h"
 #include <algorithm>
@@ -115,7 +116,7 @@ HWND FormLayout::CreateControl(int index, HWND parent)
 {
     const auto& node = form_.nodes[index];
     const wchar_t* type = WC_STATICW;
-    const wchar_t* text = node.text;
+    const wchar_t* text = Tr(node.text);
     DWORD style = WS_CHILD | (node.flags & Visible ? WS_VISIBLE : 0);
     DWORD exStyle = 0;
     bool forwards = false;
@@ -200,7 +201,7 @@ void FormLayout::PopulateControl(int index)
     const auto& node = form_.nodes[index];
     const HWND control = controls_[index];
     if (node.name == L"MemoAbout") {
-        std::wstring description(node.text);
+        std::wstring description(Tr(node.text));
         constexpr std::wstring_view versionMarker = L"{version}";
         const auto position = description.find(versionMarker);
         if (position != std::wstring::npos) {
@@ -211,7 +212,7 @@ void FormLayout::PopulateControl(int index)
     if (node.flags & Checked && node.kind == Kind::CheckBox)
         SendMessageW(control, BM_SETCHECK, BST_CHECKED, 0);
     if (node.kind == Kind::Edit && *node.hint)
-        SendMessageW(control, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(node.hint));
+        SendMessageW(control, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(Tr(node.hint)));
     if (node.kind == Kind::ListView) {
         DWORD style = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
         if (node.name == L"ListViewFiles" && &form_ == &ReferenceForm(ReferenceWindow::AddTorrent))
@@ -220,17 +221,18 @@ void FormLayout::PopulateControl(int index)
         for (int i = 0; i < node.itemCount; ++i) {
             LVCOLUMNW column{LVCF_TEXT | LVCF_WIDTH};
             column.cx = Scale(node.items[i].width);
-            column.pszText = const_cast<wchar_t*>(node.items[i].text);
+            column.pszText = const_cast<wchar_t*>(Tr(node.items[i].text));
             ListView_InsertColumn(control, i, &column);
         }
     } else if (node.kind == Kind::ComboBox) {
         for (int i = 0; i < node.itemCount; ++i)
-            SendMessageW(control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(node.items[i].text));
+            SendMessageW(control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(Tr(node.items[i].text)));
         if (node.itemCount)
-            SendMessageW(control, CB_SETCURSEL, std::max(0, node.selection), 0);
+            SendMessageW(control, CB_SETCURSEL, node.name == L"ComboBoxLanguage" ?
+                (PreferredLanguage() == "en-US" ? 1 : 0) : std::max(0, node.selection), 0);
     } else if (node.kind == Kind::RadioGroup) {
         for (int i = 0; i < node.itemCount; ++i) {
-            HWND button = CreateWindowW(WC_BUTTONW, node.items[i].text,
+            HWND button = CreateWindowW(WC_BUTTONW, Tr(node.items[i].text),
                 WS_CHILD | WS_VISIBLE | BS_AUTORADIOBUTTON | (i == 0 ? WS_GROUP | WS_TABSTOP : 0),
                 0, 0, 0, 0, control, reinterpret_cast<HMENU>(static_cast<INT_PTR>(FirstRadioOption + i)),
                 GetModuleHandleW(nullptr), nullptr);
@@ -243,7 +245,7 @@ void FormLayout::PopulateControl(int index)
                 continue;
             TCITEMW item{};
             item.mask = TCIF_TEXT | TCIF_PARAM | (tab.icon >= 0 ? TCIF_IMAGE : 0);
-            item.pszText = const_cast<wchar_t*>(tab.text);
+            item.pszText = const_cast<wchar_t*>(Tr(tab.text));
             item.iImage = tab.icon;
             item.lParam = i;
             TabCtrl_InsertItem(control, TabCtrl_GetItemCount(control), &item);
@@ -265,10 +267,11 @@ void FormLayout::PopulateControl(int index)
             SendMessageW(control, TB_ADDBUTTONSW, 1, reinterpret_cast<LPARAM>(&item));
         }
     } else if (node.kind == Kind::TreeView) {
-        const wchar_t* sidebar[]{L"Усі (0)", L"Завантажуються (0)", L"Завершені (0)",
-            L"Активні (0)", L"Неактивні (0)", L"Без мітки (0)"};
-        const wchar_t* settings[]{L"Інтерфейс", L"Папки", L"З’єднання",
-            L"Швидкість", L"Наступні етапи", L"Системні асоціації"};
+        const wchar_t* sidebar[]{L"ui.sidebar.all", L"ui.sidebar.downloading", L"ui.sidebar.completed",
+            L"ui.sidebar.active", L"ui.sidebar.inactive", L"ui.sidebar.untagged"};
+        const wchar_t* settings[]{L"form.FormPreferences.TabSheetInterface.text", L"form.FormPreferences.TabSheetFolders.text",
+            L"form.FormPreferences.TabSheetConnection.text", L"form.FormPreferences.TabSheetBandwidth.text",
+            L"form.FormPreferences.TabSheetFuture.text", L"form.FormPreferences.TabSheetAssociations.text"};
         constexpr int allTasks = 10, downloading = 11, completed = 12;
         constexpr int active = 2, inactive = 8, untagged = 5;
         const int image[]{allTasks, downloading, completed, active, inactive, untagged};
@@ -278,14 +281,17 @@ void FormLayout::PopulateControl(int index)
             item.hParent = TVI_ROOT;
             item.hInsertAfter = TVI_LAST;
             item.item.mask = TVIF_TEXT | TVIF_PARAM | (main ? TVIF_IMAGE | TVIF_SELECTEDIMAGE : 0);
-            item.item.pszText = const_cast<wchar_t*>((main ? sidebar : settings)[i]);
+            item.item.pszText = const_cast<wchar_t*>(Tr((main ? sidebar : settings)[i]));
             item.item.lParam = i;
             item.item.iImage = item.item.iSelectedImage = image[i];
             TreeView_InsertItem(control, &item);
         }
         TreeView_SelectItem(control, TreeView_GetRoot(control));
     } else if (node.kind == Kind::StatusBar) {
-        const wchar_t* text[]{L"Готово", L"Вниз: 0 KiB/с", L"Вгору: 0 KiB/с"};
+        const auto zero = TrFormat(L"ui.rate", {L"0"});
+        const auto down = TrFormat(L"ui.status.down", {zero});
+        const auto up = TrFormat(L"ui.status.up", {zero});
+        const wchar_t* text[]{Tr(L"ui.status.ready"), down.c_str(), up.c_str()};
         int partWidths[]{Scale(560), Scale(800), -1};
         SendMessageW(control, SB_SETPARTS, std::size(partWidths), reinterpret_cast<LPARAM>(partWidths));
         for (int i = 0; i < 3; ++i)
@@ -316,7 +322,7 @@ bool FormLayout::Notify(const NMHDR& notification, LRESULT& result)
     } else if (notification.code == TTN_GETDISPINFOW) {
         auto& tip = reinterpret_cast<NMTTDISPINFOW&>(const_cast<NMHDR&>(notification));
         if (const auto* button = Command(static_cast<int>(notification.idFrom)))
-            tip.lpszText = const_cast<wchar_t*>(*button->hint ? button->hint : button->text);
+            tip.lpszText = const_cast<wchar_t*>(Tr(*button->hint ? button->hint : button->text));
     } else {
         return false;
     }
@@ -406,7 +412,8 @@ void FormLayout::ArrangeChildren(int parent, HWND window, int baseWidth, int bas
                     HDC dc = GetDC(window);
                     const auto original = SelectObject(dc, font_);
                     SIZE size{};
-                    GetTextExtentPoint32W(dc, node.text, lstrlenW(node.text), &size);
+                    const auto text = Tr(node.text);
+                    GetTextExtentPoint32W(dc, text, lstrlenW(text), &size);
                     SelectObject(dc, original);
                     ReleaseDC(window, dc);
                     if (next.width < 0) next.width = MulDiv(size.cx, 96, dpi_) + 3;

@@ -4,6 +4,7 @@
 // +------------------------------------------------------------------------------+
 #include "../ui/MainWindow.h"
 #include "../ui/ReferenceDialog.h"
+#include "../ui/Localization.h"
 
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
@@ -19,6 +20,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int showComm
     if (!InitCommonControlsEx(&controls) || FAILED(_Module.Init(nullptr, instance)))
         return 1;
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    LoadLanguage();
 
     WTL::CMessageLoop loop;
     _Module.AddMessageLoop(&loop);

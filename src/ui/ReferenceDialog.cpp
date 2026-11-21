@@ -2,6 +2,7 @@
 // | EN  Hosts modal previews and handles dialog navigation.              |
 // | UK  Створює модальні форми для перегляду й обробляє навігацію в них. |
 // +----------------------------------------------------------------------+
+#include "Localization.h"
 #include "ReferenceDialog.h"
 #include <algorithm>
 #include <shlobj.h>
@@ -24,7 +25,7 @@ void BrowseForFolder(HWND dialog, HWND edit)
     FILEOPENDIALOGOPTIONS options{};
     if (FAILED(picker->GetOptions(&options)) ||
         FAILED(picker->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST))) return;
-    picker->SetTitle(L"Виберіть папку завантаження");
+    picker->SetTitle(Tr(L"ui.folder.title"));
     if (FAILED(picker->Show(dialog))) return;
     Microsoft::WRL::ComPtr<IShellItem> chosen;
     PWSTR path{};
@@ -62,12 +63,12 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         auto& state = *reinterpret_cast<DialogState*>(lParam);
         auto& layout = state.layout;
         SetWindowLongPtrW(dialog, DWLP_USER, lParam);
-        SetWindowTextW(dialog, layout.Definition().title);
+        SetWindowTextW(dialog, Tr(layout.Definition().title));
         CenterDialog(dialog, layout);
         layout.Create(dialog);
         if (state.torrentName) {
             SetWindowTextW(layout.Find(L"LabelName"), state.torrentName->c_str());
-            const auto size = std::to_wstring(state.size) + L" байт";
+            const auto size = TrFormat(L"ui.bytes", {std::to_wstring(state.size)});
             SetWindowTextW(layout.Find(L"LabelSize"), size.c_str());
             PWSTR path{};
             if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, KF_FLAG_DEFAULT, nullptr, &path))) {
@@ -105,6 +106,18 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
     case WM_COMMAND: {
         const int id = LOWORD(wParam);
         const auto* node = layout->Command(id);
+        const auto language = layout->Find(L"ComboBoxLanguage");
+        if (language && node && (node->name == L"ButtonOk" || node->name == L"ButtonApply")) {
+            const auto selection = SendMessageW(language, CB_GETCURSEL, 0, 0);
+            const std::string_view locale = selection == 1 ? "en-US" : "uk-UA";
+            if (locale != PreferredLanguage()) {
+                const bool saved = SaveLanguage(locale);
+                MessageBoxW(dialog, Tr(saved ? L"ui.language.restart" : L"ui.language.error"),
+                    Tr(L"form.FormMain.title"), saved ? MB_ICONINFORMATION : MB_ICONERROR);
+                if (!saved) return TRUE;
+            }
+            if (node->name == L"ButtonApply") return TRUE;
+        }
         if (state->torrentName && (id == IDOK || (node && node->kind == Kind::Button))) {
             const HWND folder = layout->Find(L"ComboBoxFolder");
             const auto name = node ? node->name : std::wstring_view{};
@@ -126,7 +139,7 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
                 } catch (const std::exception&) {
                     // Let the user correct the folder without leaving the dialog.
                 }
-                MessageBoxW(dialog, L"Укажіть наявну папку для файлів.", L"Only Torrent", MB_ICONWARNING);
+                MessageBoxW(dialog, Tr(L"ui.folder.invalid"), Tr(L"form.FormMain.title"), MB_ICONWARNING);
                 return TRUE;
             }
         }

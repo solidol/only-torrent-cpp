@@ -56,13 +56,13 @@ std::vector<TorrentSnapshot> TorrentSession::Snapshot()
     snapshots.reserve(state_->handles.size());
     for (const auto& handle : state_->handles) {
         const auto status = handle.status(lt::torrent_handle::query_name);
-        const wchar_t* activity = L"Завантаження";
-        if (status.errc) activity = L"Помилка";
-        else if (status.flags & lt::torrent_flags::paused) activity = L"Пауза";
+        const wchar_t* activity = L"ui.transfer.downloading";
+        if (status.errc) activity = L"ui.transfer.error";
+        else if (status.flags & lt::torrent_flags::paused) activity = L"ui.transfer.paused";
         else if (status.state == lt::torrent_status::checking_files ||
-                 status.state == lt::torrent_status::checking_resume_data) activity = L"Перевірка";
-        else if (status.is_seeding) activity = L"Роздача";
-        else if (status.is_finished) activity = L"Завершено";
+                 status.state == lt::torrent_status::checking_resume_data) activity = L"ui.transfer.checking";
+        else if (status.is_seeding) activity = L"ui.transfer.seeding";
+        else if (status.is_finished) activity = L"ui.transfer.completed";
         snapshots.push_back({
             std::filesystem::u8path(status.name).wstring(), activity, status.total_wanted,
             status.total_wanted_done, status.total_wanted - status.total_wanted_done,

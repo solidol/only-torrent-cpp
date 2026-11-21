@@ -2,6 +2,7 @@
 // | EN  Handles main-window commands and transfer updates.     |
 // | UK  Обробляє команди головного вікна й оновлює стан задач. |
 // +------------------------------------------------------------+
+#include "Localization.h"
 #include "MainWindow.h"
 #include "ReferenceDialog.h"
 #include "../commands/OpenTorrent.h"
@@ -13,7 +14,7 @@
 namespace {
 std::wstring Rate(std::int64_t bytesPerSecond)
 {
-    return std::to_wstring(bytesPerSecond / 1024) + L" KiB/с";
+    return TrFormat(L"ui.rate", {std::to_wstring(bytesPerSecond / 1024)});
 }
 }
 
@@ -32,8 +33,8 @@ void MainWindow::OpenFileDialog()
         ListView_SetItemState(list, task, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
         ListView_EnsureVisible(list, task, FALSE);
     } catch (const std::exception&) {
-        MessageBox(L"Не вдалося додати торрент. Перевірте файл, папку та список задач.",
-            L"Only Torrent", MB_OK | MB_ICONERROR);
+        MessageBox(Tr(L"ui.transfer.addError"),
+            Tr(L"form.FormMain.title"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -54,7 +55,7 @@ void MainWindow::UpdateTransfers()
             if (ListView_InsertItem(list, &item) < 0) break;
         }
         std::wstring fields[]{L"", task.name, std::to_wstring(task.size),
-            std::to_wstring(task.progress / 10000) + L"%", task.state, std::to_wstring(task.seeds),
+            std::to_wstring(task.progress / 10000) + L"%", Tr(task.state.c_str()), std::to_wstring(task.seeds),
             std::to_wstring(task.peers), Rate(task.downloadRate), Rate(task.uploadRate),
             std::to_wstring(task.downloaded), std::to_wstring(task.remaining), std::to_wstring(task.uploaded)};
         for (int column = 1; column < static_cast<int>(std::size(fields)); ++column) {
@@ -64,8 +65,8 @@ void MainWindow::UpdateTransfers()
         uploadRate += task.uploadRate;
     }
     const HWND status = layout_.Find(L"StatusBarMain");
-    const std::wstring labels[]{L"Торрентів: " + std::to_wstring(snapshots.size()),
-        L"Вниз: " + Rate(downloadRate), L"Вгору: " + Rate(uploadRate)};
+    const std::wstring labels[]{TrFormat(L"ui.status.count", {std::to_wstring(snapshots.size())}),
+        TrFormat(L"ui.status.down", {Rate(downloadRate)}), TrFormat(L"ui.status.up", {Rate(uploadRate)})};
     for (int part = 0; part < 3; ++part)
         SendMessageW(status, SB_SETTEXTW, part, reinterpret_cast<LPARAM>(labels[part].c_str()));
     UpdateTransferDetails();
@@ -100,18 +101,16 @@ void MainWindow::UpdateTransferDetails()
     const auto info = layout_.Find(L"MemoInfo");
     if (row < 0 || static_cast<std::size_t>(row) >= snapshots_.size()) {
         progress_.SetPieces({}, dark_);
-        ::SetWindowTextW(headline, L"Не вибрано торрент");
+        ::SetWindowTextW(headline, Tr(L"form.FormMain.LabelProgress.text"));
         ::SetWindowTextW(legend, L"");
-        ::SetWindowTextW(info, L"Виберіть торрент, щоб переглянути відомості.");
+        ::SetWindowTextW(info, Tr(L"form.FormMain.MemoInfo.text"));
         return;
     }
     const auto& task = snapshots_[row];
     auto pieces = transfers_.Pieces(row);
-    const auto title = task.state + L" · " + std::to_wstring(task.progress / 10000) + L"%";
-    const auto key = pieces.empty() ? std::wstring{} : L"Частин: " + std::to_wstring(pieces.size()) +
-        L" · синій — перевірено; сірий — ще не перевірено";
-    const auto details = task.name + L"\r\nЗавантажено: " + std::to_wstring(task.downloaded) +
-        L" / " + std::to_wstring(task.size) + L" байт";
+    const auto title = TrFormat(L"ui.transfer.heading", {Tr(task.state.c_str()), std::to_wstring(task.progress / 10000)});
+    const auto key = pieces.empty() ? std::wstring{} : TrFormat(L"ui.transfer.pieces", {std::to_wstring(pieces.size())});
+    const auto details = TrFormat(L"ui.transfer.details", {task.name, std::to_wstring(task.downloaded), std::to_wstring(task.size)});
     progress_.SetPieces(std::move(pieces), dark_);
     ::SetWindowTextW(headline, title.c_str());
     ::SetWindowTextW(legend, key.c_str());
@@ -141,7 +140,7 @@ void MainWindow::SetSelectedRunning(bool running)
             transfers_.SetRunning(row, running);
         UpdateTransfers();
     } catch (const std::exception&) {
-        MessageBox(L"Не вдалося змінити стан торрента.", L"Only Torrent", MB_OK | MB_ICONERROR);
+        MessageBox(Tr(L"ui.transfer.stateError"), Tr(L"form.FormMain.title"), MB_OK | MB_ICONERROR);
     }
 }
 
@@ -195,7 +194,7 @@ LRESULT MainWindow::OnTimer(UINT, WPARAM timer, LPARAM, BOOL& handled)
             UpdateTransfers();
         } catch (const std::exception&) {
             SendMessageW(layout_.Find(L"StatusBarMain"), SB_SETTEXTW, 0,
-                reinterpret_cast<LPARAM>(L"Не вдалося оновити стан задач"));
+                reinterpret_cast<LPARAM>(Tr(L"ui.transfer.refreshError")));
         }
     }
     return 0;

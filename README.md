@@ -6,6 +6,8 @@
 
 Список задач живе до закриття клієнта. Інші форми доступні для перегляду. Параметри `--preview-add-torrent` і `--preview-uninstall` відкривають відповідні форми напряму.
 
+Мову інтерфейсу можна вибрати в «Налаштування → Параметри → Інтерфейс». Зміна застосовується після перезапуску. Переклади з еталона та додаткові рядки клієнта містяться в `Languages/` поруч із EXE. Вибір мови зберігається в `settings.json` у `%APPDATA%\Only Torrent Cpp` або в `OT_PROFILE_DIR`, якщо його задано.
+
 Опис форм та іконки зберігаються в репозиторії. Для повторного імпорту з Delphi використати `python tools/import-reference-ui.py`.
 
 Іконки команд і станів походять із Microsoft Fluent UI System Icons (MIT). Ревізію та SHA-256 джерел зафіксовано в [маніфесті](resources/icons/fluent-source.json). Значок EXE — фірмовий знак Only Torrent. [Ліцензія Fluent](resources/icons/FLUENT-LICENSE.txt)

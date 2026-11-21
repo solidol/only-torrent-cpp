@@ -27,6 +27,7 @@ add_executable(otorrent WIN32
     src/ui/MainWindowCommands.cpp
     src/ui/MainWindowTrackers.cpp
     src/ui/FormLayout.cpp
+    src/ui/Localization.cpp
     src/ui/ReferenceForms.cpp
     src/ui/ReferenceDialog.cpp
     src/ui/TransferProgress.cpp
@@ -37,7 +38,7 @@ set_property(TARGET otorrent PROPERTY MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 target_compile_options(otorrent PRIVATE
     "$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/W4;/EHsc>"
 )
-target_compile_definitions(otorrent PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_definitions(otorrent PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN BOOST_ALL_NO_LIB)
 set(CLIENT_VERSION_DIR "${CMAKE_CURRENT_BINARY_DIR}/version/$<CONFIG>")
 add_custom_command(TARGET otorrent PRE_BUILD
     COMMAND powershell.exe -NoProfile -ExecutionPolicy Bypass
@@ -47,8 +48,11 @@ add_custom_command(TARGET otorrent PRE_BUILD
     VERBATIM
 )
 target_include_directories(otorrent PRIVATE resources "${CLIENT_VERSION_DIR}")
-target_include_directories(otorrent SYSTEM PRIVATE "${WTL_INCLUDE}")
+target_include_directories(otorrent SYSTEM PRIVATE "${WTL_INCLUDE}" "${BASE_PROJECT}/deps/boost_1_78_0")
 target_link_libraries(otorrent PRIVATE otorrent_engine comctl32 comdlg32 uxtheme shell32 ole32)
+add_custom_command(TARGET otorrent POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Languages"
+        "$<TARGET_FILE_DIR:otorrent>/Languages" VERBATIM)
 
 add_executable(otorrent_tracker_test EXCLUDE_FROM_ALL tests/TrackerAnnounce.cpp)
 set_property(TARGET otorrent_tracker_test PROPERTY MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
@@ -58,6 +62,7 @@ target_link_libraries(otorrent_tracker_test PRIVATE otorrent_engine)
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
 include(InstallRequiredSystemLibraries)
 install(TARGETS otorrent RUNTIME DESTINATION Release CONFIGURATIONS Release)
+install(DIRECTORY Languages DESTINATION Release CONFIGURATIONS Release)
 install(FILES "${LIBTORRENT_SDK}/bin/torrent-rasterbar.dll" ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
     DESTINATION Release CONFIGURATIONS Release)
 install(FILES "${BASE_PROJECT}/third_party/bin/Win64/licenses/libtorrent-COPYING.txt"

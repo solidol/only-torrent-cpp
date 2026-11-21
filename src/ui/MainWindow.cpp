@@ -2,6 +2,7 @@
 // | EN  Creates the frame, builds menus and handles window events.    |
 // | UK  Створює вікно й меню та обробляє події головного вікна.        |
 // +-------------------------------------------------------------------+
+#include "Localization.h"
 #include "MainWindow.h"
 #include <string>
 #include <windowsx.h>
@@ -37,7 +38,7 @@ HMENU MainWindow::BuildMenu(int parent, bool popup, std::vector<ACCEL>& accelera
         const auto& node = form.nodes[i];
         if (node.parent != parent || node.kind != Kind::MenuItem) continue;
         if (i + 1 < static_cast<int>(form.count) && form.nodes[i + 1].parent == i) {
-            AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(BuildMenu(i, true, accelerators)), node.text);
+            AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(BuildMenu(i, true, accelerators)), Tr(node.text));
             continue;
         }
         if (std::wstring_view(node.text) == L"-") {
@@ -45,7 +46,7 @@ HMENU MainWindow::BuildMenu(int parent, bool popup, std::vector<ACCEL>& accelera
             continue;
         }
         const WORD command = static_cast<WORD>(FormLayout::FirstControl + i);
-        std::wstring caption(node.text);
+        std::wstring caption(Tr(node.text));
         if (node.shortcut) {
             const WORD key = static_cast<WORD>(node.shortcut & 0xFF);
             BYTE modifiers = FVIRTKEY;
@@ -80,7 +81,7 @@ LRESULT MainWindow::OnCreate(UINT, WPARAM, LPARAM, BOOL& handled)
     }
     if (!shortcuts.empty())
         accelerators_ = CreateAcceleratorTableW(shortcuts.data(), static_cast<int>(shortcuts.size()));
-    SetWindowText(form.title);
+    SetWindowText(Tr(form.title));
     layout_.Create(m_hWnd);
     progress_.Attach(layout_.Find(L"PaintBoxBlocks"));
     SetTimer(transferTimer, 1000);
