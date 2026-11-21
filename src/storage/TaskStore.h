@@ -30,6 +30,7 @@ public:
     void Save(const StoredTask& task) const;
     std::vector<char> Resume(const StoredTask& task) const;
     void SaveResume(StoredTask& task, const std::vector<char>& bytes) const;
+    void Remove(const StoredTask& task) const;
 
 private:
     struct Lock;

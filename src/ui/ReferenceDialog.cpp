@@ -4,6 +4,8 @@
 // +----------------------------------------------------------------------+
 #include "Localization.h"
 #include "ReferenceDialog.h"
+#include "TorrentFilePicker.h"
+#include <memory>
 #include <algorithm>
 #include <shlobj.h>
 #include <shobjidl.h>
@@ -15,35 +17,9 @@ struct DialogState {
     const std::wstring* torrentName{};
     std::int64_t size{};
     const std::vector<DownloadFile>* files{};
-    bool updatingSelection{};
+    std::unique_ptr<TorrentFilePicker> filePicker{};
     std::optional<TorrentDestination> destination{};
 };
-
-void PopulateTorrentFiles(FormLayout& layout, const std::vector<DownloadFile>& files)
-{
-    const HWND list = layout.Find(L"ListViewFiles");
-    const HWND order = layout.Find(L"ListViewOrder");
-    for (int row = 0; row < static_cast<int>(files.size()); ++row) {
-        const auto& file = files[row];
-        auto size = std::to_wstring(file.size);
-        LVITEMW item{};
-        item.mask = LVIF_TEXT;
-        item.iItem = row;
-        item.pszText = const_cast<wchar_t*>(file.name.c_str());
-        if (ListView_InsertItem(list, &item) >= 0) {
-            ListView_SetItemText(list, row, 1, size.data());
-            ListView_SetCheckState(list, row, TRUE);
-        }
-        auto number = std::to_wstring(row + 1);
-        item.pszText = number.data();
-        if (ListView_InsertItem(order, &item) >= 0) {
-            ListView_SetItemText(order, row, 1, const_cast<wchar_t*>(file.name.c_str()));
-            ListView_SetItemText(order, row, 2, size.data());
-            ListView_SetItemText(order, row, 3, const_cast<wchar_t*>(Tr(L"ui.files.normal")));
-        }
-    }
-    SendMessageW(layout.Find(L"CheckBoxAll"), BM_SETCHECK, BST_CHECKED, 0);
-}
 
 void BrowseForFolder(HWND dialog, HWND edit)
 {
@@ -103,12 +79,8 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
                 SetWindowTextW(layout.Find(L"ComboBoxFolder"), path);
                 CoTaskMemFree(path);
             }
-            state.updatingSelection = true;
-            PopulateTorrentFiles(layout, *state.files);
-            state.updatingSelection = false;
-            for (const auto* name : {L"EditSubfolder", L"EditSearch",
-                 L"CheckBoxVideo", L"CheckBoxAudio", L"CheckBoxImages", L"CheckBoxOther",
-                 L"CheckBoxTaskLimits"})
+            state.filePicker = std::make_unique<TorrentFilePicker>(layout, *state.files);
+            for (const auto* name : {L"EditSubfolder", L"CheckBoxTaskLimits"})
                 EnableWindow(layout.Find(name), FALSE);
         }
         return TRUE;
@@ -130,17 +102,7 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
     }
     case WM_NOTIFY: {
         const auto& notification = *reinterpret_cast<const NMHDR*>(lParam);
-        if (state->files && !state->updatingSelection && notification.code == LVN_ITEMCHANGED &&
-            notification.hwndFrom == layout->Find(L"ListViewFiles")) {
-            const auto& change = reinterpret_cast<const NMLISTVIEW&>(notification);
-            if ((change.uOldState ^ change.uNewState) & LVIS_STATEIMAGEMASK) {
-                const HWND list = notification.hwndFrom;
-                bool all = ListView_GetItemCount(list) != 0;
-                for (int row = 0; all && row < ListView_GetItemCount(list); ++row)
-                    all = ListView_GetCheckState(list, row) != 0;
-                SendMessageW(layout->Find(L"CheckBoxAll"), BM_SETCHECK, all ? BST_CHECKED : BST_UNCHECKED, 0);
-            }
-        }
+        if (state->filePicker) state->filePicker->Notify(notification);
         LRESULT result{};
         if (!layout->Notify(notification, result)) return FALSE;
         SetWindowLongPtrW(dialog, DWLP_MSGRESULT, result);
@@ -149,14 +111,8 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
     case WM_COMMAND: {
         const int id = LOWORD(wParam);
         const auto* node = layout->Command(id);
-        if (state->files && node && node->name == L"CheckBoxAll") {
-            const HWND list = layout->Find(L"ListViewFiles");
-            const auto checked = SendMessageW(layout->Find(L"CheckBoxAll"), BM_GETCHECK, 0, 0) == BST_CHECKED;
-            state->updatingSelection = true;
-            for (int row = 0; row < ListView_GetItemCount(list); ++row) ListView_SetCheckState(list, row, checked);
-            state->updatingSelection = false;
+        if (state->filePicker && node && state->filePicker->Command(node->name, HIWORD(wParam)))
             return TRUE;
-        }
         const auto language = layout->Find(L"ComboBoxLanguage");
         if (language && node && (node->name == L"ButtonOk" || node->name == L"ButtonApply")) {
             const auto selection = SendMessageW(language, CB_GETCURSEL, 0, 0);
@@ -183,21 +139,12 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
                     std::filesystem::path path(text);
                     std::error_code error;
                     if (path.is_absolute() && std::filesystem::is_directory(path, error)) {
-                        DownloadPlan plan;
-                        const HWND files = layout->Find(L"ListViewFiles");
-                        bool any = false;
-                        for (int row = 0; row < static_cast<int>(state->files->size()); ++row) {
-                            const auto index = (*state->files)[row].index;
-                            plan.priorities.resize(index + 1, 0);
-                            const auto selected = ListView_GetCheckState(files, row);
-                            plan.priorities[index] = selected ? 4 : 0;
-                            any = any || selected;
-                        }
-                        if (!any) {
+                        auto plan = state->filePicker->Plan();
+                        if (std::none_of(plan.priorities.begin(), plan.priorities.end(),
+                                [](int priority) { return priority > 0; })) {
                             MessageBoxW(dialog, Tr(L"ui.files.selectOne"), Tr(L"form.FormMain.title"), MB_ICONWARNING);
                             return TRUE;
                         }
-                        plan.sequential = SendMessageW(layout->Find(L"CheckBoxSequential"), BM_GETCHECK, 0, 0) == BST_CHECKED;
                         state->destination = TorrentDestination{std::move(path), name != L"ButtonDownloadLater", std::move(plan)};
                         EndDialog(dialog, IDOK);
                         return TRUE;

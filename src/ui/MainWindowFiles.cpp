@@ -43,7 +43,7 @@ void MainWindow::UpdateFiles(int task)
 void MainWindow::ShowFileCommands(POINT point)
 {
     const auto list = layout_.Find(L"ListViewFiles");
-    const int task = ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED);
+    const int task = TaskAtRow(ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED));
     const int row = ListView_GetNextItem(list, -1, LVNI_SELECTED);
     if (task < 0 || row < 0) return;
     LVITEMW item{};
@@ -93,7 +93,7 @@ void MainWindow::MoveSelectedTask(int direction)
     const int row = ListView_GetNextItem(list, -1, LVNI_SELECTED);
     if (row < 0 || ListView_GetSelectedCount(list) != 1) return;
     try {
-        transfers_.MoveTask(row, direction);
+        transfers_.MoveTask(TaskAtRow(row), direction);
         UpdateTransfers();
     } catch (const std::exception&) {
         MessageBox(Tr(L"ui.queue.updateError"), Tr(L"form.FormMain.title"), MB_ICONERROR);

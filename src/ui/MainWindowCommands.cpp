@@ -8,6 +8,7 @@
 #include "../commands/OpenTorrent.h"
 #include "../engine/TorrentSource.h"
 #include <exception>
+#include <algorithm>
 #include <iterator>
 #include <string>
 
@@ -34,8 +35,12 @@ void MainWindow::OpenFileDialog()
         UpdateTransfers();
         const auto list = layout_.Find(L"ListViewTorrents");
         ListView_SetItemState(list, -1, 0, LVIS_SELECTED);
-        ListView_SetItemState(list, task, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-        ListView_EnsureVisible(list, task, FALSE);
+        for (int row = 0; row < static_cast<int>(snapshots_.size()); ++row) {
+            if (snapshots_[row].taskIndex != task) continue;
+            ListView_SetItemState(list, row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+            ListView_EnsureVisible(list, row, FALSE);
+            break;
+        }
     } catch (const std::exception&) {
         MessageBox(Tr(L"ui.transfer.addError"),
             Tr(L"form.FormMain.title"), MB_OK | MB_ICONERROR);
@@ -44,11 +49,24 @@ void MainWindow::OpenFileDialog()
 
 void MainWindow::UpdateTransfers()
 {
-    snapshots_ = transfers_.Snapshot();
-    const auto& snapshots = snapshots_;
-    if (snapshots.empty()) return;
     const HWND list = layout_.Find(L"ListViewTorrents");
+    if (!list) return;
+    auto tasks = transfers_.Snapshot();
+    const auto count = tasks.size();
     std::int64_t downloadRate = 0, uploadRate = 0;
+    for (const auto& task : tasks) {
+        downloadRate += task.downloadRate;
+        uploadRate += task.uploadRate;
+    }
+    const auto selected = SelectedTasks();
+    FilterAndSort(tasks);
+    const bool remapped = tasks.size() != snapshots_.size() ||
+        !std::equal(tasks.begin(), tasks.end(), snapshots_.begin(), snapshots_.end(),
+            [](const auto& left, const auto& right) { return left.taskIndex == right.taskIndex; });
+    updatingRows_ = true;
+    if (remapped) ListView_DeleteAllItems(list);
+    snapshots_ = std::move(tasks);
+    const auto& snapshots = snapshots_;
     for (int row = 0; row < static_cast<int>(snapshots.size()); ++row) {
         const auto& task = snapshots[row];
         if (row == ListView_GetItemCount(list)) {
@@ -66,16 +84,23 @@ void MainWindow::UpdateTransfers()
         for (int column = 0; column < static_cast<int>(std::size(fields)); ++column) {
             ListView_SetItemText(list, row, column, fields[column].data());
         }
-        downloadRate += task.downloadRate;
-        uploadRate += task.uploadRate;
+        if (remapped && std::find(selected.begin(), selected.end(), task.taskIndex) != selected.end())
+            ListView_SetItemState(list, row, LVIS_SELECTED, LVIS_SELECTED);
+    }
+    updatingRows_ = false;
+    if (remapped) {
+        UpdateTransferCommands();
+        UpdateFiles(TaskAtRow(ListView_GetNextItem(list, -1, LVNI_SELECTED)));
     }
     const HWND status = layout_.Find(L"StatusBarMain");
     const std::wstring labels[]{transfers_.StorageProblem() ? Tr(L"ui.storage.resumeError") :
-        TrFormat(L"ui.status.count", {std::to_wstring(snapshots.size())}),
+        TrFormat(L"ui.status.count", {std::to_wstring(count)}),
         TrFormat(L"ui.status.down", {Rate(downloadRate)}), TrFormat(L"ui.status.up", {Rate(uploadRate)})};
     for (int part = 0; part < 3; ++part)
         SendMessageW(status, SB_SETTEXTW, part, reinterpret_cast<LPARAM>(labels[part].c_str()));
     UpdateTransferDetails();
+    if (transfers_.TakeDeleteError())
+        MessageBox(Tr(L"ui.task.deleteError"), Tr(L"form.FormMain.title"), MB_ICONERROR);
 }
 
 LRESULT MainWindow::DrawTransferList(NMLVCUSTOMDRAW& drawing)
@@ -91,7 +116,7 @@ LRESULT MainWindow::DrawTransferList(NMLVCUSTOMDRAW& drawing)
         if (!ListView_GetSubItemRect(drawing.nmcd.hdr.hwndFrom, static_cast<int>(row),
                 progressColumn, LVIR_BOUNDS, &area)) break;
         TransferProgress::DrawPercentage(drawing.nmcd.hdr.hwndFrom, drawing.nmcd.hdc, area,
-            snapshots_[row].progress);
+            snapshots_[row].progress, dark_);
         return CDRF_SKIPDEFAULT;
     }
     }
@@ -101,7 +126,7 @@ LRESULT MainWindow::DrawTransferList(NMLVCUSTOMDRAW& drawing)
 void MainWindow::UpdateTransferDetails()
 {
     const int row = ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED);
-    UpdateTrackers(row);
+    UpdateTrackers(TaskAtRow(row));
     const auto headline = layout_.Find(L"LabelProgress");
     const auto legend = layout_.Find(L"LabelBlockLegend");
     const auto info = layout_.Find(L"MemoInfo");
@@ -113,7 +138,7 @@ void MainWindow::UpdateTransferDetails()
         return;
     }
     const auto& task = snapshots_[row];
-    auto pieces = transfers_.Pieces(row);
+    auto pieces = transfers_.Pieces(task.taskIndex);
     const auto title = TrFormat(L"ui.transfer.heading", {Tr(task.state.c_str()), std::to_wstring(task.progress / 10000)});
     const auto key = pieces.empty() ? std::wstring{} : TrFormat(L"ui.transfer.pieces", {std::to_wstring(pieces.size())});
     const auto details = TrFormat(L"ui.transfer.details", {task.name, std::to_wstring(task.downloaded), std::to_wstring(task.size)});
@@ -130,9 +155,11 @@ void MainWindow::UpdateTransferCommands()
     for (int index = 0; index < static_cast<int>(form.count); ++index) {
         const auto name = form.nodes[index].name;
         const int command = FormLayout::FirstControl + index;
-        if (name == L"ToolButtonStart" || name == L"ToolButtonPause")
+        if (name == L"ToolButtonStart" || name == L"ToolButtonPause" ||
+            name == L"ToolButtonRemove" || name == L"ToolButtonRemoveFiles")
             SendMessageW(layout_.Find(L"ToolBarMain"), TB_ENABLEBUTTON, command, MAKELPARAM(selected, 0));
-        if (name == L"MenuItemStart" || name == L"MenuItemPause")
+        if (name == L"MenuItemStart" || name == L"MenuItemPause" || name == L"MenuItemRemove" ||
+            name == L"MenuItemRemoveFiles" || name == L"MenuItemRecheck" || name == L"MenuItemFolder")
             EnableMenuItem(contextMenu_, command, MF_BYCOMMAND | (selected ? MF_ENABLED : MF_GRAYED));
     }
 }
@@ -140,10 +167,7 @@ void MainWindow::UpdateTransferCommands()
 void MainWindow::SetSelectedRunning(bool running)
 {
     try {
-        const auto list = layout_.Find(L"ListViewTorrents");
-        int row = -1;
-        while ((row = ListView_GetNextItem(list, row, LVNI_SELECTED)) >= 0)
-            transfers_.SetRunning(row, running);
+        for (int task : SelectedTasks()) transfers_.SetRunning(task, running);
         UpdateTransfers();
     } catch (const std::exception&) {
         MessageBox(Tr(L"ui.transfer.stateError"), Tr(L"form.FormMain.title"), MB_OK | MB_ICONERROR);
@@ -163,6 +187,9 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
     if (name == L"MenuItemAdd" || name == L"ToolButtonAdd") OpenFileDialog();
     else if (name == L"MenuItemStart" || name == L"ToolButtonStart") SetSelectedRunning(true);
     else if (name == L"MenuItemPause" || name == L"ToolButtonPause") SetSelectedRunning(false);
+    else if (name == L"MenuItemRemove" || name == L"ToolButtonRemove" ||
+             name == L"MenuItemRemoveFiles" || name == L"ToolButtonRemoveFiles" ||
+             name == L"MenuItemRecheck" || name == L"MenuItemFolder") RunTaskAction(name);
     else if (name == L"MenuItemAddLink") ShowReferenceDialog(m_hWnd, ReferenceWindow::AddLink, dark_);
     else if (name == L"MenuItemImport") ShowReferenceDialog(m_hWnd, ReferenceWindow::ImportTasks, dark_);
     else if (name == L"MenuItemPreferences" || name == L"ToolButtonPreferences")
@@ -173,6 +200,7 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
     else if (name == L"MenuItemTheme" || name == L"ToolButtonTheme") {
         dark_ = !dark_;
         layout_.SetDark(dark_);
+        menuAppearance_.Apply(m_hWnd, GetMenu(), contextMenu_, dark_);
         UpdateTransferDetails();
         const auto& form = layout_.Definition();
         for (int i = 0; i < static_cast<int>(form.count); ++i) {

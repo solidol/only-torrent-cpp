@@ -82,7 +82,7 @@ void TransferProgress::PaintFence(HWND fence) const
     EndPaint(fence, &paint);
 }
 
-void TransferProgress::DrawPercentage(HWND list, HDC dc, RECT cell, int progress)
+void TransferProgress::DrawPercentage(HWND list, HDC dc, RECT cell, int progress, bool dark)
 {
     InflateRect(&cell, -3, -2);
     if (cell.right <= cell.left || cell.bottom <= cell.top) return;
@@ -91,8 +91,17 @@ void TransferProgress::DrawPercentage(HWND list, HDC dc, RECT cell, int progress
     InflateRect(&fill, -2, -2);
     fill.right = fill.left + MulDiv(fill.right - fill.left, progress, 1000000);
 
-    HTHEME theme = OpenThemeData(list, L"PROGRESS");
-    if (theme) {
+    const int saved = SaveDC(dc);
+    const auto theme = dark ? nullptr : OpenThemeData(list, L"PROGRESS");
+    if (dark) {
+        const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+        SetDCBrushColor(dc, RGB(39, 39, 39));
+        FillRect(dc, &cell, brush);
+        SetDCBrushColor(dc, RGB(79, 79, 79));
+        FrameRect(dc, &cell, brush);
+        SetDCBrushColor(dc, RGB(38, 96, 150));
+        if (fill.right > fill.left) FillRect(dc, &fill, brush);
+    } else if (theme) {
         DrawThemeBackground(theme, dc, PP_BAR, 0, &cell, nullptr);
         if (fill.right > fill.left)
             DrawThemeBackground(theme, dc, PP_FILL, PBFS_NORMAL, &fill, nullptr);
@@ -103,9 +112,8 @@ void TransferProgress::DrawPercentage(HWND list, HDC dc, RECT cell, int progress
         if (fill.right > fill.left) FillRect(dc, &fill, GetSysColorBrush(COLOR_HIGHLIGHT));
     }
     const auto label = std::to_wstring(progress / 10000) + L"%";
-    const int saved = SaveDC(dc);
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
+    SetTextColor(dc, dark ? RGB(235, 235, 235) : GetSysColor(COLOR_WINDOWTEXT));
     DrawTextW(dc, label.c_str(), -1, &cell, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     RestoreDC(dc, saved);
 }

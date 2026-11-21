@@ -7,6 +7,8 @@
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <chrono>
+#include <thread>
 
 namespace {
 void Require(bool condition, const char* message)
@@ -55,6 +57,35 @@ int wmain(int argc, wchar_t** argv)
             TorrentSession session;
             Require(session.Restore(profile) == 0, "Could not restore the JSON backup");
             Require(session.Files(0).at(0).index == 1, "Backup lost the saved file order");
+            const auto first = root / L"first" / L"a.bin";
+            const auto second = root / L"second" / L"a.bin";
+            for (const auto& file : {first, second}) {
+                std::filesystem::create_directories(file.parent_path());
+                std::ofstream(file) << 'x';
+                std::ofstream(file.parent_path() / L"b.bin") << 'y';
+            }
+            Require(session.Folder(0) == root, "Download folder mismatch");
+            session.Recheck(0);
+            bool rechecked = false;
+            for (int attempt = 0; attempt < 60 && !rechecked; ++attempt) {
+                const auto task = session.Snapshot().front();
+                rechecked = task.completed && task.state == L"ui.transfer.paused";
+                if (!rechecked) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            Require(rechecked, "Recheck did not verify the payload and return to pause");
+            session.Remove(1, true);
+            session.Remove(0, false);
+            for (int attempt = 0; attempt < 50 && std::filesystem::exists(second); ++attempt) {
+                session.Snapshot();
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            Require(!std::filesystem::exists(second), "Requested payload deletion failed");
+            Require(std::filesystem::exists(first), "Remove-only deleted payload");
+        }
+        {
+            TorrentSession session;
+            Require(session.Restore(profile) == 0 && session.Snapshot().empty(), "Removed tasks came back");
+            Require(std::filesystem::exists(profile / L"Tasks" / L"1.json.deleted"), "Missing tombstone");
         }
         std::cout << "Task, resume, file selection, priority and queue persistence passed.\n";
         return 0;

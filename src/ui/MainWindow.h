@@ -8,6 +8,7 @@
 #include <atlwin.h>
 #include <atlframe.h>
 #include "FormLayout.h"
+#include "DarkMenu.h"
 #include "TransferProgress.h"
 #include "../engine/TorrentSession.h"
 
@@ -29,6 +30,10 @@ public:
         MESSAGE_HANDLER(WM_ERASEBKGND, OnErase)
         MESSAGE_RANGE_HANDLER(WM_CTLCOLORMSGBOX, WM_CTLCOLORSTATIC, OnControlColor)
         MESSAGE_HANDLER(WM_CONTEXTMENU, OnContextMenu)
+        MESSAGE_HANDLER(WM_MEASUREITEM, OnMeasureMenu)
+        MESSAGE_HANDLER(WM_DRAWITEM, OnDrawMenu)
+        MESSAGE_HANDLER(WM_NCPAINT, OnPaintChrome)
+        MESSAGE_HANDLER(WM_MENUCHAR, OnMenuChar)
         CHAIN_MSG_MAP(WTL::CFrameWindowImpl<MainWindow>)
     END_MSG_MAP()
 
@@ -48,6 +53,10 @@ private:
     void MoveSelectedTask(int direction);
     LRESULT DrawTransferList(NMLVCUSTOMDRAW& drawing);
     void SetSelectedRunning(bool running);
+    int TaskAtRow(int row) const;
+    std::vector<int> SelectedTasks() const;
+    void RunTaskAction(std::wstring_view command);
+    void FilterAndSort(std::vector<TorrentSnapshot>& tasks);
     LRESULT OnCreate(UINT, WPARAM, LPARAM, BOOL& handled);
     LRESULT OnSize(UINT, WPARAM, LPARAM, BOOL&);
     LRESULT OnNotify(UINT, WPARAM, LPARAM, BOOL& handled);
@@ -58,13 +67,22 @@ private:
     LRESULT OnErase(UINT, WPARAM, LPARAM, BOOL&);
     LRESULT OnControlColor(UINT, WPARAM, LPARAM, BOOL&);
     LRESULT OnContextMenu(UINT, WPARAM, LPARAM, BOOL& handled);
+    LRESULT OnMeasureMenu(UINT, WPARAM, LPARAM, BOOL& handled);
+    LRESULT OnDrawMenu(UINT, WPARAM, LPARAM, BOOL& handled);
+    LRESULT OnPaintChrome(UINT, WPARAM, LPARAM, BOOL&);
+    LRESULT OnMenuChar(UINT, WPARAM, LPARAM, BOOL& handled);
 
     FormLayout layout_{ReferenceForm(ReferenceWindow::Main)};
     TorrentSession transfers_;
     TransferProgress progress_;
+    DarkMenu menuAppearance_;
     std::vector<TorrentSnapshot> snapshots_;
     HACCEL accelerators_{};
     HMENU contextMenu_{};
     bool dark_{};
     bool storageUnavailable_{};
+    bool updatingRows_{};
+    int category_{};
+    int sortColumn_{-1};
+    bool descending_{};
 };

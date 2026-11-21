@@ -27,12 +27,16 @@ add_executable(otorrent WIN32
     src/ui/MainWindow.cpp
     src/ui/MainWindowCommands.cpp
     src/ui/MainWindowFiles.cpp
+    src/ui/MainWindowTasks.cpp
     src/ui/MainWindowTrackers.cpp
     src/ui/FormLayout.cpp
+    src/ui/DarkControls.cpp
+    src/ui/DarkMenu.cpp
     src/ui/Localization.cpp
     src/ui/ReferenceForms.cpp
     src/ui/ReferenceDialog.cpp
     src/ui/TransferProgress.cpp
+    src/ui/TorrentFilePicker.cpp
     resources/Client.rc
 )
 target_compile_features(otorrent PRIVATE cxx_std_17)
@@ -51,7 +55,7 @@ add_custom_command(TARGET otorrent PRE_BUILD
 )
 target_include_directories(otorrent PRIVATE resources "${CLIENT_VERSION_DIR}")
 target_include_directories(otorrent SYSTEM PRIVATE "${WTL_INCLUDE}" "${BASE_PROJECT}/deps/boost_1_78_0")
-target_link_libraries(otorrent PRIVATE otorrent_engine comctl32 comdlg32 uxtheme shell32 ole32)
+target_link_libraries(otorrent PRIVATE otorrent_engine comctl32 comdlg32 uxtheme dwmapi shell32 ole32)
 add_custom_command(TARGET otorrent POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Languages"
         "$<TARGET_FILE_DIR:otorrent>/Languages" VERBATIM)

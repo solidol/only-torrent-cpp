@@ -73,6 +73,7 @@ struct TorrentSession::State {
     std::vector<Entry> entries;
     std::chrono::steady_clock::time_point nextSave{};
     bool storageProblem{};
+    bool deleteError{};
 
     int Add(std::shared_ptr<lt::torrent_info> info, StoredTask task, lt::add_torrent_params parameters);
     void Save(const StoredTask& task);
@@ -298,6 +299,7 @@ void TorrentSession::State::PollAlerts()
     std::vector<lt::alert*> alerts;
     session.pop_alerts(&alerts);
     for (const auto* alert : alerts) {
+        if (lt::alert_cast<lt::torrent_delete_failed_alert>(alert)) deleteError = true;
         const auto saved = lt::alert_cast<lt::save_resume_data_alert>(alert);
         const auto failed = lt::alert_cast<lt::save_resume_data_failed_alert>(alert);
         if (!saved && !failed) continue;
@@ -338,12 +340,45 @@ void TorrentSession::SetRunning(int task, bool running)
     changed.running = running;
     state_->Save(changed);
     entry.task.running = running;
-    if (running) entry.handle.set_flags(lt::torrent_flags::auto_managed);
+    if (running) {
+        entry.handle.unset_flags(lt::torrent_flags::stop_when_ready);
+        entry.handle.set_flags(lt::torrent_flags::auto_managed);
+    }
     else {
         entry.handle.unset_flags(lt::torrent_flags::auto_managed);
         entry.handle.pause();
     }
     state_->ApplyQueue();
+}
+
+void TorrentSession::Remove(int task, bool deleteFiles)
+{
+    auto& entry = state_->entries.at(task);
+    if (state_->store) state_->store->Remove(entry.task);
+    state_->session.remove_torrent(entry.handle,
+        deleteFiles ? lt::session_handle::delete_files : lt::remove_flags_t{});
+    state_->entries.erase(state_->entries.begin() + task);
+}
+
+void TorrentSession::Recheck(int task)
+{
+    SetRunning(task, false);
+    auto& handle = state_->entries.at(task).handle;
+    handle.force_recheck();
+    // Arm the stop only after leaving the ready state, as in the reference client.
+    handle.set_flags(lt::torrent_flags::stop_when_ready);
+    handle.resume();
+    state_->ApplyQueue();
+}
+
+std::filesystem::path TorrentSession::Folder(int task) const
+{
+    return state_->entries.at(task).task.folder;
+}
+
+bool TorrentSession::TakeDeleteError()
+{
+    return state_ && std::exchange(state_->deleteError, false);
 }
 
 std::vector<TorrentSnapshot> TorrentSession::Snapshot()
@@ -358,10 +393,10 @@ std::vector<TorrentSnapshot> TorrentSession::Snapshot()
         const auto status = entry.handle.status(lt::torrent_handle::query_name);
         const wchar_t* activity = L"ui.transfer.downloading";
         if (status.errc) activity = L"ui.transfer.error";
-        else if (!entry.task.running) activity = L"ui.transfer.paused";
-        else if (status.flags & lt::torrent_flags::paused) activity = L"ui.transfer.queued";
         else if (status.state == lt::torrent_status::checking_files ||
                  status.state == lt::torrent_status::checking_resume_data) activity = L"ui.transfer.checking";
+        else if (!entry.task.running) activity = L"ui.transfer.paused";
+        else if (status.flags & lt::torrent_flags::paused) activity = L"ui.transfer.queued";
         else if (status.is_seeding) activity = L"ui.transfer.seeding";
         else if (status.is_finished) activity = L"ui.transfer.completed";
         snapshots.push_back({
@@ -369,7 +404,9 @@ std::vector<TorrentSnapshot> TorrentSession::Snapshot()
             status.total_wanted_done, status.total_wanted - status.total_wanted_done,
             status.all_time_upload, status.progress_ppm, status.num_seeds,
             status.num_peers, status.download_payload_rate, status.upload_payload_rate,
-            static_cast<int>(status.queue_position)
+            static_cast<int>(status.queue_position), static_cast<int>(snapshots.size()),
+            status.is_finished, status.download_payload_rate > 0 || status.upload_payload_rate > 0,
+            status.state == lt::torrent_status::downloading && !(status.flags & lt::torrent_flags::paused)
         });
     }
     return snapshots;

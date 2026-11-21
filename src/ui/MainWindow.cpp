@@ -118,19 +118,29 @@ LRESULT MainWindow::OnNotify(UINT, WPARAM, LPARAM lParam, BOOL& handled)
             handled = TRUE;
             return DrawTransferList(*reinterpret_cast<NMLVCUSTOMDRAW*>(lParam));
         }
-        if (notification.code == LVN_ITEMCHANGED) {
+        if (notification.code == LVN_COLUMNCLICK) {
+            const int column = reinterpret_cast<const NMLISTVIEW*>(lParam)->iSubItem;
+            descending_ = column == sortColumn_ && !descending_;
+            sortColumn_ = column;
+            UpdateTransfers();
+        }
+        if (!updatingRows_ && notification.code == LVN_ITEMCHANGED) {
             const auto& change = *reinterpret_cast<const NMLISTVIEW*>(lParam);
             if ((change.uOldState ^ change.uNewState) & LVIS_SELECTED) {
                 UpdateTransferCommands();
                 UpdateTransferDetails();
-                UpdateFiles(ListView_GetNextItem(notification.hwndFrom, -1, LVNI_SELECTED));
+                UpdateFiles(TaskAtRow(ListView_GetNextItem(notification.hwndFrom, -1, LVNI_SELECTED)));
             }
         }
+    }
+    if (notification.code == TVN_SELCHANGEDW && notification.hwndFrom == layout_.Find(L"TreeViewSidebar")) {
+        category_ = static_cast<int>(reinterpret_cast<const NMTREEVIEWW*>(lParam)->itemNew.lParam);
+        UpdateTransfers();
     }
     LRESULT result{};
     handled = layout_.Notify(notification, result);
     if (notification.code == TCN_SELCHANGE && notification.hwndFrom == layout_.Find(L"PageControlDetails")) {
-        const int selected = ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED);
+        const int selected = TaskAtRow(ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED));
         UpdateTrackers(selected);
         UpdateFiles(selected);
     }
@@ -166,6 +176,31 @@ LRESULT MainWindow::OnControlColor(UINT message, WPARAM wParam, LPARAM lParam, B
 {
     return reinterpret_cast<LRESULT>(layout_.ControlColor(message,
         reinterpret_cast<HDC>(wParam), reinterpret_cast<HWND>(lParam)));
+}
+
+LRESULT MainWindow::OnMeasureMenu(UINT, WPARAM, LPARAM lParam, BOOL& handled)
+{
+    handled = menuAppearance_.Measure(*reinterpret_cast<MEASUREITEMSTRUCT*>(lParam));
+    return handled;
+}
+
+LRESULT MainWindow::OnDrawMenu(UINT, WPARAM, LPARAM lParam, BOOL& handled)
+{
+    handled = menuAppearance_.Draw(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam));
+    return handled;
+}
+
+LRESULT MainWindow::OnPaintChrome(UINT message, WPARAM wParam, LPARAM lParam, BOOL&)
+{
+    const auto result = DefWindowProc(message, wParam, lParam);
+    menuAppearance_.PaintMenuBarGap();
+    return result;
+}
+
+LRESULT MainWindow::OnMenuChar(UINT, WPARAM wParam, LPARAM lParam, BOOL& handled)
+{
+    handled = dark_ && !(HIWORD(wParam) & MF_SYSMENU);
+    return handled ? menuAppearance_.Mnemonic(LOWORD(wParam), reinterpret_cast<HMENU>(lParam)) : 0;
 }
 
 LRESULT MainWindow::OnContextMenu(UINT, WPARAM wParam, LPARAM lParam, BOOL& handled)

@@ -59,7 +59,7 @@ void Write(const fs::path& path, std::string_view bytes, bool backup)
     if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("Create task file");
     DWORD written{};
     const bool success = bytes.size() <= MAXDWORD &&
-        WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) &&
+        (bytes.empty() || WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr)) &&
         written == bytes.size() && FlushFileBuffers(file);
     CloseHandle(file);
     auto previous = path;
@@ -137,7 +137,8 @@ std::vector<StoredTask> TaskStore::Load(int& failed)
 {
     std::vector<int> ids;
     for (const auto& entry : fs::directory_iterator(profile_ / L"Tasks")) {
-        const auto path = entry.path().extension() == L".bak" ? entry.path().stem() : entry.path();
+        const auto extension = entry.path().extension();
+        const auto path = extension == L".bak" || extension == L".deleted" ? entry.path().stem() : entry.path();
         if (path.extension() != L".json") continue;
         const auto name = path.stem().u8string();
         int id{};
@@ -158,6 +159,23 @@ std::vector<StoredTask> TaskStore::Load(int& failed)
         }
     }
     return tasks;
+}
+
+void TaskStore::Remove(const StoredTask& task) const
+{
+    Write(Path(task.id, L"Tasks", L".json.deleted"), {}, false);
+    std::error_code error;
+    fs::remove(Path(task.id, L"Tasks", L".json"), error);
+    fs::remove(Path(task.id, L"Tasks", L".json.bak"), error);
+    fs::remove(Source(task), error);
+    fs::remove(Path(task.id, L"Resume", L".resume"), error);
+    const auto directory = profile_ / L"Resume";
+    for (fs::directory_iterator files(directory, error), end; !error && files != end; files.increment(error)) {
+        if (ManagedResume(task.id, files->path().filename().u8string())) {
+            std::error_code ignored;
+            fs::remove(files->path(), ignored);
+        }
+    }
 }
 
 int TaskStore::AllocateId()

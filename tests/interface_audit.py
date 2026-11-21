@@ -19,6 +19,8 @@ from task_restore import create
 ROOT = Path(__file__).resolve().parents[1]
 USER = c.WinDLL("user32", use_last_error=True)
 KERNEL = c.WinDLL("kernel32", use_last_error=True)
+USER.SetProcessDpiAwarenessContext.argtypes = [w.HANDLE]
+USER.SetProcessDpiAwarenessContext(c.c_void_p(-4))
 CALLBACK = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 USER.EnumWindows.argtypes = [CALLBACK, w.LPARAM]
 USER.EnumChildWindows.argtypes = [w.HWND, CALLBACK, w.LPARAM]
@@ -32,10 +34,12 @@ USER.ClientToScreen.argtypes = [w.HWND, c.POINTER(w.POINT)]
 USER.GetCursorPos.argtypes = [c.POINTER(w.POINT)]
 USER.SetCursorPos.argtypes = [c.c_int, c.c_int]
 USER.SetForegroundWindow.argtypes = [w.HWND]
+USER.GetForegroundWindow.restype = w.HWND
 USER.SetWindowPos.argtypes = [w.HWND, w.HWND, c.c_int, c.c_int, c.c_int, c.c_int, w.UINT]
 USER.WindowFromPoint.argtypes = [w.POINT]
 USER.WindowFromPoint.restype = w.HWND
 USER.GetDpiForWindow.argtypes = [w.HWND]
+USER.mouse_event.argtypes = [w.DWORD, w.DWORD, w.DWORD, w.DWORD, w.WPARAM]
 USER.SendMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
 USER.SendMessageW.restype = w.LPARAM
 USER.PostMessageW.argtypes = USER.SendMessageW.argtypes
@@ -168,16 +172,14 @@ def toolbar_click(pid, window, name):
     USER.SetWindowPos(window, -1, 0, 0, 0, 0, 3)
     try:
         USER.SetForegroundWindow(window)
+        wait_for(lambda: USER.GetForegroundWindow() == window, "Could not activate the test window")
         wait_for(lambda: USER.WindowFromPoint(screen) == toolbar, "Toolbar covered by another window")
         if not USER.SetCursorPos(screen.x, screen.y):
             raise c.WinError(c.get_last_error())
-        point = ((rect.left + rect.right) // 2) | (((rect.top + rect.bottom) // 2) << 16)
-        USER.SendMessageW(toolbar, 0x200, 0, point)
-        USER.SendMessageW(toolbar, 0x201, 1, point)
-        pressed = USER.SendMessageW(toolbar, 0x40b, identifier, 0)
-        USER.SendMessageW(toolbar, 0x202, 0, point)
-        if not pressed:
-            raise AssertionError(f"Toolbar button {name} did not enter the pressed state")
+        time.sleep(.12)
+        USER.mouse_event(2, 0, 0, 0, 0)
+        time.sleep(.08)
+        USER.mouse_event(4, 0, 0, 0, 0)
         time.sleep(.15)
     finally:
         USER.SetCursorPos(old.x, old.y)
@@ -297,6 +299,16 @@ def transfer(pid, hwnd, locale, run):
         files = child(window, "FormAddTorrent", "ListViewFiles")
         if USER.SendMessageW(files, 0x1004, 0, 0) != 2:
             raise AssertionError("Two files expected")
+        search = child(window, "FormAddTorrent", "EditSearch")
+        set_text(search, "A.BIN")
+        wait_for(lambda: USER.SendMessageW(files, 0x1004, 0, 0) == 1, "Search did not filter files")
+        set_text(search, "")
+        wait_for(lambda: USER.SendMessageW(files, 0x1004, 0, 0) == 2, "Clearing search did not show all files")
+        other = child(window, "FormAddTorrent", "CheckBoxOther")
+        USER.SendMessageW(other, 0xf5, 0, 0)
+        if USER.SendMessageW(files, 0x102c, 0, 0xf000) != 0x1000:
+            raise AssertionError("File-type control did not clear its group")
+        USER.SendMessageW(other, 0xf5, 0, 0)
         box = child(window, "FormAddTorrent", "CheckBoxAll")
         USER.SendMessageW(box, 0xf5, 0, 0)
         state = USER.SendMessageW(files, 0x102c, 0, 0xf000)
@@ -323,6 +335,11 @@ def transfer(pid, hwnd, locale, run):
 
     record(locale + " task toolbar mouse", lambda: task_commands(lambda name: toolbar_click(pid, hwnd, name)))
     record(locale + " task command routing", lambda: task_commands(lambda name: command(hwnd, "FormMain", name)))
+    tree = child(hwnd, "FormMain", "TreeViewSidebar")
+    tap(tree, 0x28)
+    wait_for(lambda: USER.SendMessageW(tasks, 0x1004, 0, 0) == 0, "Downloading filter showed paused task")
+    tap(tree, 0x26)
+    wait_for(lambda: USER.SendMessageW(tasks, 0x1004, 0, 0) == 1, "All tasks filter did not restore task")
     return controls
 
 

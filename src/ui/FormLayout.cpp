@@ -4,11 +4,13 @@
 // +--------------------------------------------------------------------+
 #include "Localization.h"
 #include "FormLayout.h"
+#include "DarkControls.h"
 #include "ClientVersion.h"
 #include <algorithm>
 #include <iterator>
 #include <string>
 #include <uxtheme.h>
+#include <dwmapi.h>
 
 namespace {
 enum Flag {
@@ -150,7 +152,7 @@ HWND FormLayout::CreateControl(int index, HWND parent)
     case Kind::GroupBox:
     case Kind::RadioGroup:
         type = WC_BUTTONW;
-        style |= BS_GROUPBOX;
+        style |= BS_GROUPBOX | WS_CLIPCHILDREN;
         forwards = true;
         break;
     case Kind::Button:
@@ -281,7 +283,8 @@ void FormLayout::PopulateControl(int index)
             item.hParent = TVI_ROOT;
             item.hInsertAfter = TVI_LAST;
             item.item.mask = TVIF_TEXT | TVIF_PARAM | (main ? TVIF_IMAGE | TVIF_SELECTEDIMAGE : 0);
-            item.item.pszText = const_cast<wchar_t*>(Tr((main ? sidebar : settings)[i]));
+            auto text = main ? TrFormat(sidebar[i], {L"0"}) : std::wstring(Tr(settings[i]));
+            item.item.pszText = text.data();
             item.item.lParam = i;
             item.item.iImage = item.item.iSelectedImage = image[i];
             TreeView_InsertItem(control, &item);
@@ -503,11 +506,18 @@ void FormLayout::ApplyAppearance()
     if (paper_) DeleteObject(paper_);
     surface_ = CreateSolidBrush(dark_ ? RGB(32, 32, 32) : GetSysColor(COLOR_BTNFACE));
     paper_ = CreateSolidBrush(dark_ ? RGB(39, 39, 39) : GetSysColor(COLOR_WINDOW));
+    const COLORREF caption = dark_ ? RGB(32, 32, 32) : DWMWA_COLOR_DEFAULT;
+    const COLORREF captionText = dark_ ? RGB(235, 235, 235) : DWMWA_COLOR_DEFAULT;
+    const auto captionResult = DwmSetWindowAttribute(host_, DWMWA_CAPTION_COLOR, &caption, sizeof(caption));
+    DwmSetWindowAttribute(host_, DWMWA_TEXT_COLOR, &captionText, sizeof(captionText));
+    const BOOL darkTitle = dark_ && SUCCEEDED(captionResult);
+    DwmSetWindowAttribute(host_, DWMWA_USE_IMMERSIVE_DARK_MODE, &darkTitle, sizeof(darkTitle));
     LoadIcons();
     for (std::size_t i = 0; i < form_.count; ++i) {
         const HWND control = controls_[i];
         if (!control) continue;
         const auto& node = form_.nodes[i];
+        ApplyDarkControl(control, node.kind, dark_);
         SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(node.flags & Bold ? boldFont_ : font_), TRUE);
         if (node.kind == Kind::ToolBar || node.kind == Kind::PageControl || node.kind == Kind::StatusBar)
             SetWindowTheme(control, dark_ ? L"DarkMode_Explorer" : nullptr, nullptr);
@@ -544,9 +554,13 @@ HBRUSH FormLayout::ControlColor(UINT message, HDC dc, HWND control) const
         (node->kind == Kind::TabSheet || node->name == L"PanelGeneral" ||
          node->name == L"MemoInfo" || node->name == L"LabelProgress" ||
          node->name == L"PaintBoxBlocks" || node->name == L"LabelBlockLegend");
+    const bool paper = message == WM_CTLCOLOREDIT || message == WM_CTLCOLORLISTBOX || lightPage ||
+        (node && (node->kind == Kind::Edit || node->kind == Kind::Memo));
     SetTextColor(dc, dark_ ? RGB(235, 235, 235) : GetSysColor(COLOR_WINDOWTEXT));
+    SetBkColor(dc, dark_ ? (paper ? RGB(39, 39, 39) : RGB(32, 32, 32)) :
+        GetSysColor(paper ? COLOR_WINDOW : COLOR_BTNFACE));
     SetBkMode(dc, TRANSPARENT);
-    return message == WM_CTLCOLOREDIT || lightPage ? paper_ : surface_;
+    return paper ? paper_ : surface_;
 }
 
 void FormLayout::MinimumSize(MINMAXINFO& limits) const

@@ -18,6 +18,8 @@ struct TorrentSnapshot {
     std::int64_t size{}, downloaded{}, remaining{}, uploaded{};
     int progress{}, seeds{}, peers{}, downloadRate{}, uploadRate{};
     int queuePosition{-1};
+    int taskIndex{-1};
+    bool completed{}, active{}, downloading{};
 };
 
 enum class TrackerState { Waiting, Announcing, Responded, Failed, Disabled };
@@ -36,6 +38,10 @@ public:
         DownloadPlan plan = {});
     int Restore(const std::filesystem::path& profile);
     void SetRunning(int task, bool running);
+    void Remove(int task, bool deleteFiles);
+    void Recheck(int task);
+    std::filesystem::path Folder(int task) const;
+    bool TakeDeleteError();
     std::vector<DownloadFile> Files(int task) const;
     void SetFilePriority(int task, int file, int priority);
     void ReorderFile(int task, int file, int direction);

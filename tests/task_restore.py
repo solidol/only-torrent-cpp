@@ -34,6 +34,7 @@ def main():
         resume = {path.name for path in (profile / "Resume").iterdir()}
         assert resume == reachable - {""}, (resume, reachable)
         assert not list(profile.rglob("*.tmp"))
+        assert len(list((profile / "Tasks").glob("*.json.deleted"))) == 2
 
 
 if __name__ == "__main__":
