@@ -17,11 +17,11 @@ TorrentSource::TorrentSource(const std::filesystem::path& path)
     const auto length = file.tellg();
     if (length <= 0 || length > maxMetadataBytes)
         throw std::runtime_error("Invalid torrent file size");
-    std::vector<char> bytes(static_cast<std::size_t>(length));
+    bytes_.resize(static_cast<std::size_t>(length));
     file.seekg(0);
-    if (!file.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
+    if (!file.read(bytes_.data(), static_cast<std::streamsize>(bytes_.size())))
         throw std::runtime_error("Cannot read torrent file");
-    metadata_ = std::make_shared<lt::torrent_info>(lt::span<const char>(bytes), lt::from_span);
+    metadata_ = std::make_shared<lt::torrent_info>(lt::span<const char>(bytes_), lt::from_span);
 }
 
 std::wstring TorrentSource::Name() const
@@ -30,3 +30,15 @@ std::wstring TorrentSource::Name() const
 }
 
 std::int64_t TorrentSource::Size() const { return metadata_->total_size(); }
+
+std::vector<DownloadFile> TorrentSource::Files() const
+{
+    std::vector<DownloadFile> files;
+    const auto& storage = metadata_->files();
+    for (const auto index : storage.file_range()) {
+        if (storage.pad_file_at(index)) continue;
+        files.push_back({static_cast<int>(index), std::filesystem::u8path(storage.file_path(index)).wstring(),
+            storage.file_size(index), 4});
+    }
+    return files;
+}

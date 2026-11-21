@@ -5,7 +5,7 @@
 #include "Localization.h"
 #include <windows.h>
 #include <shlobj.h>
-#include <boost/json/src.hpp>
+#include <boost/json.hpp>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -67,7 +67,7 @@ bool MergeCatalog(const fs::path& path)
 
 void LoadLanguage()
 {
-    const auto profile = Profile();
+    const auto profile = ProfileDirectory();
     if (!profile.empty()) settingsPath = profile / L"settings.json";
     const auto settings = ReadObject(settingsPath);
     if (const auto* selected = settings.if_contains("interfaceLanguage"))
@@ -83,6 +83,8 @@ void LoadLanguage()
         else if (englishAvailable) language = "en-US";
     }
 }
+
+std::filesystem::path ProfileDirectory() { return Profile(); }
 
 std::string_view PreferredLanguage() { return language; }
 

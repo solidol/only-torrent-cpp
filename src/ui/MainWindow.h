@@ -33,6 +33,8 @@ public:
     END_MSG_MAP()
 
 private:
+    static constexpr UINT queueUp = 49001;
+    static constexpr UINT queueDown = 49002;
     static constexpr UINT_PTR transferTimer = 1;
 
     HMENU BuildMenu(int parent, bool popup, std::vector<ACCEL>& accelerators);
@@ -41,6 +43,9 @@ private:
     void UpdateTransferCommands();
     void UpdateTransferDetails();
     void UpdateTrackers(int task);
+    void UpdateFiles(int task);
+    void ShowFileCommands(POINT point);
+    void MoveSelectedTask(int direction);
     LRESULT DrawTransferList(NMLVCUSTOMDRAW& drawing);
     void SetSelectedRunning(bool running);
     LRESULT OnCreate(UINT, WPARAM, LPARAM, BOOL& handled);
@@ -61,4 +66,5 @@ private:
     HACCEL accelerators_{};
     HMENU contextMenu_{};
     bool dark_{};
+    bool storageUnavailable_{};
 };

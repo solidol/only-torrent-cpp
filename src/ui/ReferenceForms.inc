@@ -22,15 +22,15 @@ constexpr Node FormAddLinkNodes[] = {
 constexpr Form FormAddLink{L"form.FormAddLink.title", 620, 252, 0, 0, false, FormAddLinkNodes, std::size(FormAddLinkNodes)};
 
 constexpr Item FormAddTorrentListViewFiles[] = {
-    {L"form.FormAddTorrent.ListViewFiles.item.0", 50},
-    {L"form.FormAddTorrent.ListViewFiles.item.1", 50},
-    {L"form.FormAddTorrent.ListViewFiles.item.2", 50},
+    {L"form.FormAddTorrent.ListViewFiles.item.0", 500},
+    {L"form.FormAddTorrent.ListViewFiles.item.1", 110},
+    {L"form.FormAddTorrent.ListViewFiles.item.2", 75},
 };
 constexpr Item FormAddTorrentListViewOrder[] = {
     {L"form.FormAddTorrent.ListViewOrder.item.0", 50},
-    {L"form.FormAddTorrent.ListViewOrder.item.1", 50},
-    {L"form.FormAddTorrent.ListViewOrder.item.2", 50},
-    {L"form.FormAddTorrent.ListViewOrder.item.3", 50},
+    {L"form.FormAddTorrent.ListViewOrder.item.1", 490},
+    {L"form.FormAddTorrent.ListViewOrder.item.2", 105},
+    {L"form.FormAddTorrent.ListViewOrder.item.3", 115},
 };
 constexpr Node FormAddTorrentNodes[] = {
     {Kind::Panel, -1, L"PanelFooter", L"", {0, 554, 840, 46}, Align::Bottom, 3, 3, -1, -1, 0, nullptr, 0, L""},
@@ -135,7 +135,7 @@ constexpr Item FormMainListViewTrackers[] = {
     {L"form.FormMain.ListViewTrackers.item.4", 290},
 };
 constexpr Item FormMainListViewTorrents[] = {
-    {L"", 32},
+    {L"form.FormMain.ListViewTorrents.item.0", 50},
     {L"form.FormMain.ListViewTorrents.item.1", 260},
     {L"form.FormMain.ListViewTorrents.item.2", 95},
     {L"form.FormMain.ListViewTorrents.item.3", 135},

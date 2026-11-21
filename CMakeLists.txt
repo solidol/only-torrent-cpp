@@ -10,7 +10,8 @@ set(LIBTORRENT_SDK "${CMAKE_CURRENT_SOURCE_DIR}/.deps/libtorrent-1.2.19" CACHE P
 set(WTL_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/.deps/WTL-main/Include" CACHE PATH "WTL headers")
 set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/out" CACHE PATH "Runnable builds" FORCE)
 
-add_library(otorrent_engine STATIC src/engine/TorrentSession.cpp src/engine/TorrentSource.cpp)
+add_library(otorrent_engine STATIC src/engine/TorrentSession.cpp src/engine/TorrentSource.cpp
+    src/storage/TaskStore.cpp)
 target_compile_features(otorrent_engine PUBLIC cxx_std_17)
 set_property(TARGET otorrent_engine PROPERTY MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 target_compile_options(otorrent_engine PRIVATE /utf-8 /W4 /EHsc)
@@ -25,6 +26,7 @@ add_executable(otorrent WIN32
     src/commands/OpenTorrent.cpp
     src/ui/MainWindow.cpp
     src/ui/MainWindowCommands.cpp
+    src/ui/MainWindowFiles.cpp
     src/ui/MainWindowTrackers.cpp
     src/ui/FormLayout.cpp
     src/ui/Localization.cpp
@@ -54,10 +56,14 @@ add_custom_command(TARGET otorrent POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Languages"
         "$<TARGET_FILE_DIR:otorrent>/Languages" VERBATIM)
 
-add_executable(otorrent_tracker_test EXCLUDE_FROM_ALL tests/TrackerAnnounce.cpp)
-set_property(TARGET otorrent_tracker_test PROPERTY MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
-target_compile_options(otorrent_tracker_test PRIVATE /utf-8 /W4 /EHsc)
-target_link_libraries(otorrent_tracker_test PRIVATE otorrent_engine)
+function(add_engine_test target source)
+    add_executable(${target} EXCLUDE_FROM_ALL ${source})
+    set_property(TARGET ${target} PROPERTY MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+    target_compile_options(${target} PRIVATE /utf-8 /W4 /EHsc)
+    target_link_libraries(${target} PRIVATE otorrent_engine)
+endfunction()
+add_engine_test(otorrent_tracker_test tests/TrackerAnnounce.cpp)
+add_engine_test(otorrent_task_restore_test tests/TaskRestore.cpp)
 
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
 include(InstallRequiredSystemLibraries)

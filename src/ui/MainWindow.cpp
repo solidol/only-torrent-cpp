@@ -5,6 +5,7 @@
 #include "Localization.h"
 #include "MainWindow.h"
 #include <string>
+#include <stdexcept>
 #include <windowsx.h>
 
 MainWindow::~MainWindow()
@@ -76,8 +77,12 @@ LRESULT MainWindow::OnCreate(UINT, WPARAM, LPARAM, BOOL& handled)
     for (int i = 0; i < static_cast<int>(form.count); ++i) {
         if (form.nodes[i].kind == Kind::MainMenu)
             SetMenu(BuildMenu(i, false, shortcuts));
-        if (form.nodes[i].kind == Kind::PopupMenu)
+        if (form.nodes[i].kind == Kind::PopupMenu) {
             contextMenu_ = BuildMenu(i, true, shortcuts);
+            AppendMenuW(contextMenu_, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(contextMenu_, MF_STRING, queueUp, Tr(L"ui.queue.up"));
+            AppendMenuW(contextMenu_, MF_STRING, queueDown, Tr(L"ui.queue.down"));
+        }
     }
     if (!shortcuts.empty())
         accelerators_ = CreateAcceleratorTableW(shortcuts.data(), static_cast<int>(shortcuts.size()));
@@ -85,6 +90,16 @@ LRESULT MainWindow::OnCreate(UINT, WPARAM, LPARAM, BOOL& handled)
     layout_.Create(m_hWnd);
     progress_.Attach(layout_.Find(L"PaintBoxBlocks"));
     SetTimer(transferTimer, 1000);
+    try {
+        const auto profile = ProfileDirectory();
+        if (profile.empty()) throw std::runtime_error("Profile unavailable");
+        const int failures = transfers_.Restore(profile);
+        UpdateTransfers();
+        if (failures) MessageBox(Tr(L"ui.storage.restoreError"), Tr(form.title), MB_ICONWARNING);
+    } catch (const std::exception&) {
+        storageUnavailable_ = true;
+        MessageBox(Tr(L"ui.storage.unavailable"), Tr(form.title), MB_ICONERROR);
+    }
     handled = FALSE;
     return 0;
 }
@@ -108,13 +123,17 @@ LRESULT MainWindow::OnNotify(UINT, WPARAM, LPARAM lParam, BOOL& handled)
             if ((change.uOldState ^ change.uNewState) & LVIS_SELECTED) {
                 UpdateTransferCommands();
                 UpdateTransferDetails();
+                UpdateFiles(ListView_GetNextItem(notification.hwndFrom, -1, LVNI_SELECTED));
             }
         }
     }
     LRESULT result{};
     handled = layout_.Notify(notification, result);
-    if (notification.code == TCN_SELCHANGE && notification.hwndFrom == layout_.Find(L"PageControlDetails"))
-        UpdateTrackers(ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED));
+    if (notification.code == TCN_SELCHANGE && notification.hwndFrom == layout_.Find(L"PageControlDetails")) {
+        const int selected = ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED);
+        UpdateTrackers(selected);
+        UpdateFiles(selected);
+    }
     return result;
 }
 
@@ -152,12 +171,23 @@ LRESULT MainWindow::OnControlColor(UINT message, WPARAM wParam, LPARAM lParam, B
 LRESULT MainWindow::OnContextMenu(UINT, WPARAM wParam, LPARAM lParam, BOOL& handled)
 {
     const HWND list = layout_.Find(L"ListViewTorrents");
-    if (!list || reinterpret_cast<HWND>(wParam) != list) { handled = FALSE; return 0; }
+    const HWND origin = reinterpret_cast<HWND>(wParam);
+    const HWND files = layout_.Find(L"ListViewFiles");
+    if (!origin || (origin != list && origin != files)) { handled = FALSE; return 0; }
     POINT point{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
     if (point.x == -1 && point.y == -1) {
         point = {8, 22};
-        ::ClientToScreen(list, &point);
+        ::ClientToScreen(origin, &point);
     }
+    if (origin == files) {
+        ShowFileCommands(point);
+        return 0;
+    }
+    const int row = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+    const bool reorder = ListView_GetSelectedCount(list) == 1 && row >= 0 &&
+        static_cast<std::size_t>(row) < snapshots_.size() && snapshots_[row].queuePosition >= 0;
+    EnableMenuItem(contextMenu_, queueUp, MF_BYCOMMAND | (reorder ? MF_ENABLED : MF_GRAYED));
+    EnableMenuItem(contextMenu_, queueDown, MF_BYCOMMAND | (reorder ? MF_ENABLED : MF_GRAYED));
     TrackPopupMenu(contextMenu_, TPM_RIGHTBUTTON, point.x, point.y, 0, m_hWnd, nullptr);
     return 0;
 }

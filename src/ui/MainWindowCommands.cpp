@@ -20,13 +20,17 @@ std::wstring Rate(std::int64_t bytesPerSecond)
 
 void MainWindow::OpenFileDialog()
 {
+    if (storageUnavailable_) {
+        MessageBox(Tr(L"ui.storage.unavailable"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+        return;
+    }
     try {
         const auto path = OpenTorrent(m_hWnd);
         if (!path) return;
         const TorrentSource source(*path);
-        const auto destination = ChooseTorrentDestination(m_hWnd, dark_, source.Name(), source.Size());
+        const auto destination = ChooseTorrentDestination(m_hWnd, dark_, source.Name(), source.Size(), source.Files());
         if (!destination) return;
-        const int task = transfers_.Add(source, destination->folder, destination->start);
+        const int task = transfers_.Add(source, destination->folder, destination->start, destination->plan);
         UpdateTransfers();
         const auto list = layout_.Find(L"ListViewTorrents");
         ListView_SetItemState(list, -1, 0, LVIS_SELECTED);
@@ -54,18 +58,20 @@ void MainWindow::UpdateTransfers()
             item.pszText = const_cast<wchar_t*>(L"");
             if (ListView_InsertItem(list, &item) < 0) break;
         }
-        std::wstring fields[]{L"", task.name, std::to_wstring(task.size),
+        const auto queue = task.queuePosition >= 0 ? std::to_wstring(task.queuePosition + 1) : std::wstring{};
+        std::wstring fields[]{queue, task.name, std::to_wstring(task.size),
             std::to_wstring(task.progress / 10000) + L"%", Tr(task.state.c_str()), std::to_wstring(task.seeds),
             std::to_wstring(task.peers), Rate(task.downloadRate), Rate(task.uploadRate),
             std::to_wstring(task.downloaded), std::to_wstring(task.remaining), std::to_wstring(task.uploaded)};
-        for (int column = 1; column < static_cast<int>(std::size(fields)); ++column) {
+        for (int column = 0; column < static_cast<int>(std::size(fields)); ++column) {
             ListView_SetItemText(list, row, column, fields[column].data());
         }
         downloadRate += task.downloadRate;
         uploadRate += task.uploadRate;
     }
     const HWND status = layout_.Find(L"StatusBarMain");
-    const std::wstring labels[]{TrFormat(L"ui.status.count", {std::to_wstring(snapshots.size())}),
+    const std::wstring labels[]{transfers_.StorageProblem() ? Tr(L"ui.storage.resumeError") :
+        TrFormat(L"ui.status.count", {std::to_wstring(snapshots.size())}),
         TrFormat(L"ui.status.down", {Rate(downloadRate)}), TrFormat(L"ui.status.up", {Rate(uploadRate)})};
     for (int part = 0; part < 3; ++part)
         SendMessageW(status, SB_SETTEXTW, part, reinterpret_cast<LPARAM>(labels[part].c_str()));
@@ -147,6 +153,10 @@ void MainWindow::SetSelectedRunning(bool running)
 LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
 {
     const int id = LOWORD(wParam);
+    if (id == queueUp || id == queueDown) {
+        MoveSelectedTask(id == queueUp ? -1 : 1);
+        return 0;
+    }
     const auto* node = layout_.Command(id);
     if (!node) { handled = FALSE; return 0; }
     const auto name = node->name;

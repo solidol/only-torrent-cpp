@@ -4,6 +4,7 @@
 // +--------------------------------------------------------------+
 #pragma once
 #include "FormLayout.h"
+#include "../engine/DownloadPlan.h"
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -14,7 +15,8 @@ void ShowReferenceDialog(HWND owner, ReferenceWindow window, bool dark = false);
 struct TorrentDestination {
     std::filesystem::path folder;
     bool start;
+    DownloadPlan plan;
 };
 
 std::optional<TorrentDestination> ChooseTorrentDestination(HWND owner, bool dark,
-    const std::wstring& name, std::int64_t size);
+    const std::wstring& name, std::int64_t size, const std::vector<DownloadFile>& files);

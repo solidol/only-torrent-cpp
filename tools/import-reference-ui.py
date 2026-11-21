@@ -113,6 +113,11 @@ def emit_form(nodes):
         if name == "ListViewTrackers":
             items = [("Адреса трекера", 350), ("Локальна адреса", 165), ("Стан", 115),
                      ("Наступне звернення", 145), ("Помилка / примітка", 290)]
+        if name == "ListViewTorrents":
+            items[0] = ("Черга", 50)
+        if form_name == "FormAddTorrent" and name in ("ListViewFiles", "ListViewOrder"):
+            widths = (500, 110, 75) if name == "ListViewFiles" else (50, 490, 105, 115)
+            items = [(text, width) for (text, _), width in zip(items, widths)]
         if items:
             items_by_index[index] = items
             output.append(f"constexpr Item {form_name}{name}[] = {{")

@@ -1,0 +1,39 @@
+// +-------------------------------------------------------------------+
+// | EN  Declares the persistent torrent task and resume store.        |
+// | UK  Оголошує сховище задач торрентів і даних відновлення.         |
+// +-------------------------------------------------------------------+
+#pragma once
+#include "../engine/DownloadPlan.h"
+#include <filesystem>
+#include <memory>
+
+struct StoredTask {
+    int id{};
+    std::string hash;
+    std::filesystem::path folder;
+    DownloadPlan plan;
+    bool running{};
+    int order{};
+};
+
+class TaskStore {
+public:
+    explicit TaskStore(std::filesystem::path profile);
+    ~TaskStore();
+    TaskStore(const TaskStore&) = delete;
+    TaskStore& operator=(const TaskStore&) = delete;
+    std::vector<StoredTask> Load();
+    int AllocateId();
+    std::filesystem::path Source(const StoredTask& task) const;
+    void SaveSource(const StoredTask& task, const std::vector<char>& bytes) const;
+    void Save(const StoredTask& task) const;
+    std::vector<char> Resume(const StoredTask& task) const;
+    void SaveResume(const StoredTask& task, const std::vector<char>& bytes) const;
+
+private:
+    struct Lock;
+    std::filesystem::path Path(int id, const wchar_t* directory, const wchar_t* extension) const;
+    std::filesystem::path profile_;
+    std::unique_ptr<Lock> lock_;
+    int lastId_{};
+};

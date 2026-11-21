@@ -4,10 +4,12 @@
 // +-------------------------------------------------------------------+
 #pragma once
 #include <initializer_list>
+#include <filesystem>
 #include <string>
 #include <string_view>
 
 void LoadLanguage();
+std::filesystem::path ProfileDirectory();
 std::string_view PreferredLanguage();
 bool SaveLanguage(std::string_view locale);
 const wchar_t* Tr(const wchar_t* key);

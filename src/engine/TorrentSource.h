@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include "DownloadPlan.h"
 
 namespace libtorrent { class torrent_info; }
 
@@ -15,8 +16,10 @@ public:
     explicit TorrentSource(const std::filesystem::path& path);
     std::wstring Name() const;
     std::int64_t Size() const;
+    std::vector<DownloadFile> Files() const;
 
 private:
     friend class TorrentSession;
     std::shared_ptr<libtorrent::torrent_info> metadata_;
+    std::vector<char> bytes_;
 };

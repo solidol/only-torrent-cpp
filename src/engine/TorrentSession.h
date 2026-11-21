@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "DownloadPlan.h"
 
 class TorrentSource;
 
@@ -16,6 +17,7 @@ struct TorrentSnapshot {
     std::wstring name, state;
     std::int64_t size{}, downloaded{}, remaining{}, uploaded{};
     int progress{}, seeds{}, peers{}, downloadRate{}, uploadRate{};
+    int queuePosition{-1};
 };
 
 enum class TrackerState { Waiting, Announcing, Responded, Failed, Disabled };
@@ -30,8 +32,16 @@ class TorrentSession {
 public:
     TorrentSession();
     ~TorrentSession();
-    int Add(const TorrentSource& source, const std::filesystem::path& folder, bool start);
+    int Add(const TorrentSource& source, const std::filesystem::path& folder, bool start,
+        DownloadPlan plan = {});
+    int Restore(const std::filesystem::path& profile);
     void SetRunning(int task, bool running);
+    std::vector<DownloadFile> Files(int task) const;
+    void SetFilePriority(int task, int file, int priority);
+    void ReorderFile(int task, int file, int direction);
+    void MoveTask(int task, int direction);
+    int QueuePosition(int task) const;
+    bool StorageProblem() const;
     std::vector<TorrentSnapshot> Snapshot();
     std::vector<std::uint8_t> Pieces(int task);
     std::vector<TrackerSnapshot> Trackers(int task) const;

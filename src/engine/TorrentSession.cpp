@@ -4,61 +4,362 @@
 // +-----------------------------------------------------------------------+
 #include "TorrentSession.h"
 #include "TorrentSource.h"
+#include "../storage/TaskStore.h"
+#include <algorithm>
+#include <chrono>
+#include <numeric>
 #include <stdexcept>
 #include <libtorrent/announce_entry.hpp>
 #include <libtorrent/add_torrent_params.hpp>
+#include <libtorrent/alert_types.hpp>
+#include <libtorrent/read_resume_data.hpp>
 #include <libtorrent/session.hpp>
+#include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
+#include <libtorrent/write_resume_data.hpp>
 
 namespace lt = libtorrent;
 
+namespace {
+void NormalizePlan(DownloadPlan& plan, const lt::file_storage& storage)
+{
+    plan.priorities.resize(storage.num_files(), 4);
+    std::vector<bool> visited(storage.num_files());
+    for (const auto file : storage.file_range()) {
+        const int index = static_cast<int>(file);
+        plan.priorities[index] = storage.pad_file_at(file) ? 0 : std::clamp(plan.priorities[index], 0, 7);
+    }
+    if (plan.order.empty()) return;
+    plan.order.erase(std::remove_if(plan.order.begin(), plan.order.end(), [&](int index) {
+        if (index < 0 || index >= storage.num_files() || visited[index] ||
+            storage.pad_file_at(lt::file_index_t(index))) return true;
+        visited[index] = true;
+        return false;
+    }), plan.order.end());
+    for (const auto file : storage.file_range())
+        if (!visited[static_cast<int>(file)] && !storage.pad_file_at(file))
+            plan.order.push_back(static_cast<int>(file));
+}
+
+std::vector<lt::download_priority_t> Priorities(const DownloadPlan& plan)
+{
+    std::vector<lt::download_priority_t> priorities;
+    for (const auto value : plan.priorities)
+        priorities.emplace_back(static_cast<std::uint8_t>(value));
+    return priorities;
+}
+
+std::string InfoHash(const lt::torrent_info& info)
+{
+    constexpr char hex[] = "0123456789abcdef";
+    std::string result;
+    for (const unsigned char byte : info.info_hash().to_string()) {
+        result += hex[byte >> 4];
+        result += hex[byte & 15];
+    }
+    return result;
+}
+}
+
 struct TorrentSession::State {
+    struct Entry {
+        lt::torrent_handle handle;
+        StoredTask task;
+        std::vector<lt::piece_index_t> deadlines;
+        bool resumePending{};
+    };
+    std::unique_ptr<TaskStore> store;
     lt::session session;
-    std::vector<lt::torrent_handle> handles;
+    std::vector<Entry> entries;
+    std::chrono::steady_clock::time_point nextSave{};
+    bool storageProblem{};
+
+    int Add(std::shared_ptr<lt::torrent_info> info, StoredTask task, lt::add_torrent_params parameters);
+    void Save(const StoredTask& task);
+    void ApplyQueue();
+    void ApplyOrder(Entry& entry);
+    void PollAlerts();
+    void Checkpoint(bool closing);
 };
 
 TorrentSession::TorrentSession() = default;
-TorrentSession::~TorrentSession() = default;
-
-int TorrentSession::Add(const TorrentSource& source, const std::filesystem::path& folder, bool start)
+TorrentSession::~TorrentSession()
 {
-    if (folder.empty() || !folder.is_absolute() || !std::filesystem::is_directory(folder))
-        throw std::runtime_error("The download folder must be an existing absolute path");
-    if (!state_) state_ = std::make_unique<State>();
-    lt::add_torrent_params parameters;
-    parameters.ti = source.metadata_;
-    parameters.save_path = folder.u8string();
-    // Manual start and pause take precedence over the libtorrent queue.
-    parameters.flags &= ~lt::torrent_flags::auto_managed;
-    parameters.flags |= lt::torrent_flags::duplicate_is_error;
-    if (start) parameters.flags &= ~lt::torrent_flags::paused;
-    else parameters.flags |= lt::torrent_flags::paused;
+    if (state_ && state_->store) {
+        try { state_->Checkpoint(true); }
+        catch (const std::exception&) {}
+    }
+}
 
-    auto& handles = state_->handles;
-    handles.reserve(handles.size() + 1);
-    handles.push_back(state_->session.add_torrent(std::move(parameters)));
-    return static_cast<int>(handles.size() - 1);
+int TorrentSession::State::Add(std::shared_ptr<lt::torrent_info> info, StoredTask task,
+    lt::add_torrent_params parameters)
+{
+    if (task.folder.empty() || !task.folder.is_absolute() || !std::filesystem::is_directory(task.folder))
+        throw std::runtime_error("The download folder must be an existing absolute path");
+    NormalizePlan(task.plan, info->files());
+    parameters.ti = std::move(info);
+    parameters.save_path = task.folder.u8string();
+    parameters.file_priorities = Priorities(task.plan);
+    // File choices from JSON take precedence over old piece priorities in fast-resume.
+    parameters.piece_priorities.clear();
+    parameters.flags |= lt::torrent_flags::duplicate_is_error | lt::torrent_flags::paused;
+    parameters.flags &= ~(lt::torrent_flags::auto_managed | lt::torrent_flags::sequential_download);
+    if (task.running) parameters.flags |= lt::torrent_flags::auto_managed;
+    if (task.plan.sequential) parameters.flags |= lt::torrent_flags::sequential_download;
+
+    entries.reserve(entries.size() + 1);
+    auto handle = session.add_torrent(std::move(parameters));
+    entries.push_back({std::move(handle), std::move(task)});
+    return static_cast<int>(entries.size() - 1);
+}
+
+int TorrentSession::Add(const TorrentSource& source, const std::filesystem::path& folder, bool start,
+    DownloadPlan plan)
+{
+    if (!state_) state_ = std::make_unique<State>();
+    const int id = state_->store ? state_->store->AllocateId() : static_cast<int>(state_->entries.size()) + 1;
+    const int row = state_->Add(source.metadata_, {id, InfoHash(*source.metadata_), folder,
+        std::move(plan), start, id}, lt::add_torrent_params{});
+    if (state_->store) {
+        const auto& task = state_->entries[row].task;
+        try {
+            state_->store->SaveSource(task, source.bytes_);
+            state_->store->Save(task);
+        } catch (...) {
+            state_->session.remove_torrent(state_->entries[row].handle);
+            state_->entries.pop_back();
+            throw;
+        }
+    }
+    state_->ApplyQueue();
+    return row;
+}
+
+int TorrentSession::Restore(const std::filesystem::path& profile)
+{
+    if (profile.empty() || state_) return 0;
+    auto state = std::make_unique<State>();
+    state->store = std::make_unique<TaskStore>(profile);
+    int failures = 0;
+    for (auto& task : state->store->Load()) {
+        try {
+            const TorrentSource source(state->store->Source(task));
+            if (InfoHash(*source.metadata_) != task.hash) throw std::runtime_error("Task source changed");
+            auto bytes = state->store->Resume(task);
+            lt::error_code error;
+            auto resume = bytes.empty() ? lt::add_torrent_params{} : lt::read_resume_data(bytes, error);
+            if (error || (!bytes.empty() && resume.info_hash != source.metadata_->info_hash()))
+                resume = lt::add_torrent_params{};
+            state->Add(source.metadata_, std::move(task), std::move(resume));
+        } catch (const std::exception&) { ++failures; }
+    }
+    state->ApplyQueue();
+    state_ = std::move(state);
+    return failures;
+}
+
+void TorrentSession::State::Save(const StoredTask& task)
+{
+    if (store) store->Save(task);
+}
+
+void TorrentSession::State::ApplyQueue()
+{
+    std::vector<std::size_t> sorted(entries.size());
+    std::iota(sorted.begin(), sorted.end(), std::size_t{});
+    std::stable_sort(sorted.begin(), sorted.end(), [&](auto a, auto b) {
+        return entries[a].task.order < entries[b].task.order;
+    });
+    for (const auto index : sorted) entries[index].handle.queue_position_bottom();
+}
+
+int TorrentSession::QueuePosition(int task) const
+{
+    return static_cast<int>(state_->entries.at(task).handle.queue_position());
+}
+
+void TorrentSession::MoveTask(int task, int direction)
+{
+    auto& current = state_->entries.at(task);
+    const int currentPosition = QueuePosition(task);
+    if (currentPosition < 0) return;
+    auto next = state_->entries.end();
+    int nearestDistance = static_cast<int>(state_->entries.size()) + 1;
+    for (auto entry = state_->entries.begin(); entry != state_->entries.end(); ++entry) {
+        const int position = static_cast<int>(entry->handle.queue_position());
+        if (position < 0) continue;
+        const int distance = (position - currentPosition) * direction;
+        if (distance > 0 && distance < nearestDistance) {
+            next = entry;
+            nearestDistance = distance;
+        }
+    }
+    if (next == state_->entries.end()) return;
+    auto former = current.task, latter = next->task;
+    std::swap(former.order, latter.order);
+    state_->Save(former);
+    try { state_->Save(latter); }
+    catch (...) {
+        try { state_->Save(current.task); }
+        catch (...) { state_->storageProblem = true; }
+        throw;
+    }
+    current.task.order = former.order;
+    next->task.order = latter.order;
+    state_->ApplyQueue();
+}
+
+std::vector<DownloadFile> TorrentSession::Files(int task) const
+{
+    const auto& entry = state_->entries.at(task);
+    const auto info = entry.handle.torrent_file();
+    if (!info) return {};
+    std::vector<DownloadFile> files;
+    const auto& storage = info->files();
+    const auto append = [&](lt::file_index_t file) {
+        const int index = static_cast<int>(file);
+        if (!storage.pad_file_at(file))
+            files.push_back({index, std::filesystem::u8path(storage.file_path(file)).wstring(),
+                storage.file_size(file), entry.task.plan.priorities[index]});
+    };
+    if (entry.task.plan.order.empty()) {
+        for (const auto file : storage.file_range()) append(file);
+    } else {
+        for (int file : entry.task.plan.order) append(lt::file_index_t(file));
+    }
+    return files;
+}
+
+void TorrentSession::SetFilePriority(int task, int file, int priority)
+{
+    if (priority < 0 || priority > 7) throw std::out_of_range("File priority");
+    auto& entry = state_->entries.at(task);
+    const auto info = entry.handle.torrent_file();
+    if (!info || file < 0 || file >= info->num_files() ||
+        info->files().pad_file_at(lt::file_index_t(file))) return;
+    auto changed = entry.task;
+    changed.plan.priorities.at(file) = priority;
+    state_->Save(changed);
+    entry.task.plan = std::move(changed.plan);
+    entry.handle.clear_piece_deadlines();
+    entry.deadlines.clear();
+    entry.handle.prioritize_files(Priorities(entry.task.plan));
+}
+
+void TorrentSession::ReorderFile(int task, int file, int direction)
+{
+    auto& entry = state_->entries.at(task);
+    auto changed = entry.task;
+    auto& order = changed.plan.order;
+    if (order.empty())
+        for (const auto& item : Files(task)) order.push_back(item.index);
+    const auto position = std::find(order.begin(), order.end(), file);
+    if (position == order.end()) return;
+    const auto target = position - order.begin() + direction;
+    if (target < 0 || target >= static_cast<std::ptrdiff_t>(order.size())) return;
+    std::iter_swap(position, order.begin() + target);
+    state_->Save(changed);
+    entry.task.plan = std::move(changed.plan);
+    state_->ApplyOrder(entry);
+}
+
+void TorrentSession::State::ApplyOrder(Entry& entry)
+{
+    if (entry.task.plan.order.empty()) return;
+    const auto info = entry.handle.torrent_file();
+    if (!info) return;
+    const auto status = entry.handle.status(lt::torrent_handle::query_pieces);
+    const auto& storage = info->files();
+    std::vector<lt::piece_index_t> wanted;
+    // Keep a bounded deadline window in the first unfinished file. Normal peer
+    // scheduling can still make progress elsewhere when those pieces are unavailable.
+    for (const int index : entry.task.plan.order) {
+        const lt::file_index_t file(index);
+        if (entry.task.plan.priorities[index] == 0 || storage.file_size(file) == 0) continue;
+        const auto first = storage.map_file(file, 0, 1).piece;
+        const auto last = storage.map_file(file, storage.file_size(file) - 1, 1).piece;
+        for (auto piece = first; piece <= last && wanted.size() < 8; ++piece) {
+            if (static_cast<int>(piece) >= status.pieces.size()) break;
+            if (!status.pieces[piece]) wanted.push_back(piece);
+        }
+        if (!wanted.empty()) break;
+    }
+    if (wanted == entry.deadlines) return;
+    entry.handle.clear_piece_deadlines();
+    for (std::size_t index = 0; index < wanted.size(); ++index)
+        entry.handle.set_piece_deadline(wanted[index], static_cast<int>(index) * 200);
+    entry.deadlines = std::move(wanted);
+}
+
+bool TorrentSession::StorageProblem() const { return state_ && state_->storageProblem; }
+
+void TorrentSession::State::PollAlerts()
+{
+    std::vector<lt::alert*> alerts;
+    session.pop_alerts(&alerts);
+    for (const auto* alert : alerts) {
+        const auto saved = lt::alert_cast<lt::save_resume_data_alert>(alert);
+        const auto failed = lt::alert_cast<lt::save_resume_data_failed_alert>(alert);
+        if (!saved && !failed) continue;
+        const auto& handle = saved ? saved->handle : failed->handle;
+        for (auto& entry : entries) {
+            if (entry.handle != handle) continue;
+            entry.resumePending = false;
+            if (saved && store) {
+                try { store->SaveResume(entry.task, lt::write_resume_data_buf(saved->params)); }
+                catch (const std::exception&) { storageProblem = true; }
+            }
+            break;
+        }
+    }
+}
+
+void TorrentSession::State::Checkpoint(bool closing)
+{
+    nextSave = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    for (auto& entry : entries) {
+        if (entry.resumePending || (!closing && !entry.handle.need_save_resume_data())) continue;
+        entry.handle.save_resume_data(closing ? lt::torrent_handle::flush_disk_cache : lt::resume_data_flags_t{});
+        entry.resumePending = true;
+    }
+    if (!closing) return;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (std::any_of(entries.begin(), entries.end(), [](const auto& entry) { return entry.resumePending; }) &&
+           std::chrono::steady_clock::now() < deadline) {
+        session.wait_for_alert(lt::milliseconds(100));
+        PollAlerts();
+    }
 }
 
 void TorrentSession::SetRunning(int task, bool running)
 {
-    auto& handle = state_->handles.at(task);
-    if (running) handle.resume();
-    else handle.pause();
+    auto& entry = state_->entries.at(task);
+    auto changed = entry.task;
+    changed.running = running;
+    state_->Save(changed);
+    entry.task.running = running;
+    if (running) entry.handle.set_flags(lt::torrent_flags::auto_managed);
+    else {
+        entry.handle.unset_flags(lt::torrent_flags::auto_managed);
+        entry.handle.pause();
+    }
+    state_->ApplyQueue();
 }
 
 std::vector<TorrentSnapshot> TorrentSession::Snapshot()
 {
     if (!state_) return {};
-    std::vector<lt::alert*> alerts;
-    state_->session.pop_alerts(&alerts);
+    state_->PollAlerts();
+    if (state_->store && std::chrono::steady_clock::now() >= state_->nextSave) state_->Checkpoint(false);
     std::vector<TorrentSnapshot> snapshots;
-    snapshots.reserve(state_->handles.size());
-    for (const auto& handle : state_->handles) {
-        const auto status = handle.status(lt::torrent_handle::query_name);
+    snapshots.reserve(state_->entries.size());
+    for (auto& entry : state_->entries) {
+        state_->ApplyOrder(entry);
+        const auto status = entry.handle.status(lt::torrent_handle::query_name);
         const wchar_t* activity = L"ui.transfer.downloading";
         if (status.errc) activity = L"ui.transfer.error";
-        else if (status.flags & lt::torrent_flags::paused) activity = L"ui.transfer.paused";
+        else if (!entry.task.running) activity = L"ui.transfer.paused";
+        else if (status.flags & lt::torrent_flags::paused) activity = L"ui.transfer.queued";
         else if (status.state == lt::torrent_status::checking_files ||
                  status.state == lt::torrent_status::checking_resume_data) activity = L"ui.transfer.checking";
         else if (status.is_seeding) activity = L"ui.transfer.seeding";
@@ -67,7 +368,8 @@ std::vector<TorrentSnapshot> TorrentSession::Snapshot()
             std::filesystem::u8path(status.name).wstring(), activity, status.total_wanted,
             status.total_wanted_done, status.total_wanted - status.total_wanted_done,
             status.all_time_upload, status.progress_ppm, status.num_seeds,
-            status.num_peers, status.download_payload_rate, status.upload_payload_rate
+            status.num_peers, status.download_payload_rate, status.upload_payload_rate,
+            static_cast<int>(status.queue_position)
         });
     }
     return snapshots;
@@ -75,8 +377,8 @@ std::vector<TorrentSnapshot> TorrentSession::Snapshot()
 
 std::vector<std::uint8_t> TorrentSession::Pieces(int task)
 {
-    if (!state_ || task < 0 || static_cast<std::size_t>(task) >= state_->handles.size()) return {};
-    const auto status = state_->handles[task].status(lt::torrent_handle::query_pieces);
+    if (!state_ || task < 0 || static_cast<std::size_t>(task) >= state_->entries.size()) return {};
+    const auto status = state_->entries[task].handle.status(lt::torrent_handle::query_pieces);
     const auto& bits = status.pieces;
     std::vector<std::uint8_t> pieces(bits.size());
     for (int i = 0; i < bits.size(); ++i)
@@ -86,8 +388,8 @@ std::vector<std::uint8_t> TorrentSession::Pieces(int task)
 
 std::vector<TrackerSnapshot> TorrentSession::Trackers(int task) const
 {
-    if (!state_ || task < 0 || static_cast<std::size_t>(task) >= state_->handles.size()) return {};
-    const auto& handle = state_->handles[task];
+    if (!state_ || task < 0 || static_cast<std::size_t>(task) >= state_->entries.size()) return {};
+    const auto& handle = state_->entries[task].handle;
     const bool paused = bool(handle.status(lt::status_flags_t{}).flags & lt::torrent_flags::paused);
     const auto entries = handle.trackers();
     const auto now = lt::clock_type::now();
