@@ -4,6 +4,7 @@
 // +---------------------------------------------------------------------+
 #include "TaskStore.h"
 #include <windows.h>
+#include <objbase.h>
 #include <boost/json/src.hpp>
 #include <algorithm>
 #include <charconv>
@@ -12,10 +13,31 @@
 #include <limits>
 #include <stdexcept>
 #include <string_view>
+#include <utility>
 
 namespace {
 namespace fs = std::filesystem;
 namespace json = boost::json;
+
+std::wstring Generation()
+{
+    GUID guid{};
+    wchar_t text[39]{};
+    if (FAILED(CoCreateGuid(&guid)) || !StringFromGUID2(guid, text, ARRAYSIZE(text)))
+        throw std::runtime_error("Create task generation");
+    return std::wstring(text + 1, 36);
+}
+
+bool ManagedResume(int id, std::string_view name)
+{
+    const auto prefix = std::to_string(id) + '.';
+    constexpr std::string_view extension = ".resume";
+    if (name.size() != prefix.size() + 36 + extension.size() ||
+        name.substr(0, prefix.size()) != prefix ||
+        name.substr(name.size() - extension.size()) != extension) return false;
+    const auto token = name.substr(prefix.size(), 36);
+    return token.find_first_not_of("0123456789abcdefABCDEF-") == std::string_view::npos;
+}
 
 std::vector<char> Read(const fs::path& path)
 {
@@ -31,8 +53,8 @@ std::vector<char> Read(const fs::path& path)
 void Write(const fs::path& path, std::string_view bytes, bool backup)
 {
     auto temporary = path;
-    temporary += L".tmp";
-    HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+    temporary += L"." + Generation() + L".tmp";
+    HANDLE file = CreateFileW(temporary.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
         FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) throw std::runtime_error("Create task file");
     DWORD written{};
@@ -42,7 +64,7 @@ void Write(const fs::path& path, std::string_view bytes, bool backup)
     CloseHandle(file);
     auto previous = path;
     previous += L".bak";
-    const bool replaced = success && (backup && fs::exists(path) ?
+    const bool replaced = success && (backup ?
         ReplaceFileW(path.c_str(), temporary.c_str(), previous.c_str(), 0, nullptr, nullptr) :
         MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH));
     if (!replaced) {
@@ -79,6 +101,12 @@ StoredTask Decode(const fs::path& path, int id)
     task.plan.sequential = data.at("sequential").as_bool();
     DecodeList(data, "filePriorities", task.plan.priorities);
     DecodeList(data, "fileOrder", task.plan.order);
+    if (const auto resume = data.if_contains("resumeFile")) {
+        const auto& name = resume->as_string();
+        task.resumeFile.assign(name.data(), name.size());
+        if (!task.resumeFile.empty() && !ManagedResume(id, task.resumeFile))
+            throw std::runtime_error("Invalid resume filename");
+    }
     return task;
 }
 }
@@ -105,7 +133,7 @@ fs::path TaskStore::Path(int id, const wchar_t* directory, const wchar_t* extens
     return profile_ / directory / (std::to_wstring(id) + extension);
 }
 
-std::vector<StoredTask> TaskStore::Load()
+std::vector<StoredTask> TaskStore::Load(int& failed)
 {
     std::vector<int> ids;
     for (const auto& entry : fs::directory_iterator(profile_ / L"Tasks")) {
@@ -122,10 +150,11 @@ std::vector<StoredTask> TaskStore::Load()
     ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
     std::vector<StoredTask> tasks;
     for (const int id : ids) {
+        if (fs::exists(Path(id, L"Tasks", L".json.deleted"))) continue;
         try { tasks.push_back(Decode(Path(id, L"Tasks", L".json"), id)); }
         catch (const std::exception&) {
             try { tasks.push_back(Decode(Path(id, L"Tasks", L".json.bak"), id)); }
-            catch (const std::exception&) { continue; }
+            catch (const std::exception&) { ++failed; }
         }
     }
     return tasks;
@@ -155,17 +184,45 @@ void TaskStore::Save(const StoredTask& task) const
     const auto data = json::serialize(json::object{
         {"schemaVersion", 1}, {"infoHash", task.hash}, {"savePath", task.folder.u8string()},
         {"queueOrder", task.order}, {"running", task.running}, {"sequential", task.plan.sequential},
-        {"filePriorities", std::move(priorities)}, {"fileOrder", std::move(order)}
+        {"filePriorities", std::move(priorities)}, {"fileOrder", std::move(order)},
+        {"resumeFile", task.resumeFile}
     });
-    Write(Path(task.id, L"Tasks", L".json"), data, true);
+    const auto path = Path(task.id, L"Tasks", L".json");
+    bool keepBackup = false;
+    try {
+        Decode(path, task.id);
+        keepBackup = true;
+    } catch (const std::exception&) {
+        // A corrupt primary must not replace an already usable backup.
+    }
+    Write(path, data, keepBackup);
 }
 
 std::vector<char> TaskStore::Resume(const StoredTask& task) const
 {
-    return Read(Path(task.id, L"Resume", L".resume"));
+    if (task.resumeFile.empty()) return Read(Path(task.id, L"Resume", L".resume"));
+    return Read(profile_ / L"Resume" / fs::u8path(task.resumeFile));
 }
 
-void TaskStore::SaveResume(const StoredTask& task, const std::vector<char>& bytes) const
+void TaskStore::SaveResume(StoredTask& task, const std::vector<char>& bytes) const
 {
-    Write(Path(task.id, L"Resume", L".resume"), {bytes.data(), bytes.size()}, false);
+    auto next = task;
+    const auto filename = std::to_wstring(task.id) + L"." + Generation() + L".resume";
+    next.resumeFile = fs::path(filename).u8string();
+    const auto directory = profile_ / L"Resume";
+    Write(directory / filename, {bytes.data(), bytes.size()}, false);
+    // Publish the reference only after the new binary generation is durable.
+    Save(next);
+    task.resumeFile = std::move(next.resumeFile);
+    std::string previous;
+    try { previous = Decode(Path(task.id, L"Tasks", L".json.bak"), task.id).resumeFile; }
+    catch (const std::exception&) {}
+    std::error_code error;
+    for (fs::directory_iterator files(directory, error), end; !error && files != end; files.increment(error)) {
+        const auto name = files->path().filename().u8string();
+        if (name != task.resumeFile && name != previous && ManagedResume(task.id, name)) {
+            std::error_code ignored;
+            fs::remove(files->path(), ignored);
+        }
+    }
 }

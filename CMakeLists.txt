@@ -19,7 +19,7 @@ target_compile_definitions(otorrent_engine PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
     TORRENT_LINKING_SHARED BOOST_ALL_NO_LIB BOOST_ASIO_ENABLE_CANCELIO)
 target_include_directories(otorrent_engine SYSTEM PRIVATE
     "${LIBTORRENT_SDK}/include" "${BASE_PROJECT}/deps/boost_1_78_0")
-target_link_libraries(otorrent_engine PUBLIC "${LIBTORRENT_SDK}/lib/torrent-rasterbar.lib" ws2_32)
+target_link_libraries(otorrent_engine PUBLIC "${LIBTORRENT_SDK}/lib/torrent-rasterbar.lib" ws2_32 ole32)
 
 add_executable(otorrent WIN32
     src/app/Main.cpp

@@ -141,7 +141,7 @@ int TorrentSession::Restore(const std::filesystem::path& profile)
     auto state = std::make_unique<State>();
     state->store = std::make_unique<TaskStore>(profile);
     int failures = 0;
-    for (auto& task : state->store->Load()) {
+    for (auto& task : state->store->Load(failures)) {
         try {
             const TorrentSource source(state->store->Source(task));
             if (InfoHash(*source.metadata_) != task.hash) throw std::runtime_error("Task source changed");

@@ -4,6 +4,7 @@
 // +-----------------------------------------------------------------------+
 #include "../src/engine/TorrentSession.h"
 #include "../src/engine/TorrentSource.h"
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -31,7 +32,11 @@ int wmain(int argc, wchar_t** argv)
             session.MoveTask(second, -1);
             Require(session.QueuePosition(second) < session.QueuePosition(first), "Live queue order");
         }
-        Require(std::filesystem::exists(profile / L"Resume" / L"1.resume"), "Resume file was saved");
+        bool hasResume = false;
+        for (const auto& file : std::filesystem::directory_iterator(profile / L"Resume"))
+            hasResume |= file.path().filename().wstring().rfind(L"1.", 0) == 0 &&
+                file.path().extension() == L".resume";
+        Require(hasResume, "Resume generation was saved");
         {
             TorrentSession session;
             Require(session.Restore(profile) == 0, "Task restore failures");
@@ -41,6 +46,15 @@ int wmain(int argc, wchar_t** argv)
             Require(files.size() == 2 && files[0].index == 1 && files[0].priority == 7, "Restored file order and priority");
             Require(session.QueuePosition(1) < session.QueuePosition(0), "Restored queue order");
             Require(tasks[0].state == L"ui.transfer.paused", "Restored pause state");
+        }
+        {
+            std::ofstream primary(profile / L"Tasks" / L"1.json", std::ios::trunc);
+            primary << "{corrupt";
+        }
+        {
+            TorrentSession session;
+            Require(session.Restore(profile) == 0, "Could not restore the JSON backup");
+            Require(session.Files(0).at(0).index == 1, "Backup lost the saved file order");
         }
         std::cout << "Task, resume, file selection, priority and queue persistence passed.\n";
         return 0;

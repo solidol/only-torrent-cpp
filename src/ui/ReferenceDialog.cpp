@@ -15,6 +15,7 @@ struct DialogState {
     const std::wstring* torrentName{};
     std::int64_t size{};
     const std::vector<DownloadFile>* files{};
+    bool updatingSelection{};
     std::optional<TorrentDestination> destination{};
 };
 
@@ -102,7 +103,9 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
                 SetWindowTextW(layout.Find(L"ComboBoxFolder"), path);
                 CoTaskMemFree(path);
             }
+            state.updatingSelection = true;
             PopulateTorrentFiles(layout, *state.files);
+            state.updatingSelection = false;
             for (const auto* name : {L"EditSubfolder", L"EditSearch",
                  L"CheckBoxVideo", L"CheckBoxAudio", L"CheckBoxImages", L"CheckBoxOther",
                  L"CheckBoxTaskLimits"})
@@ -126,8 +129,20 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         return TRUE;
     }
     case WM_NOTIFY: {
+        const auto& notification = *reinterpret_cast<const NMHDR*>(lParam);
+        if (state->files && !state->updatingSelection && notification.code == LVN_ITEMCHANGED &&
+            notification.hwndFrom == layout->Find(L"ListViewFiles")) {
+            const auto& change = reinterpret_cast<const NMLISTVIEW&>(notification);
+            if ((change.uOldState ^ change.uNewState) & LVIS_STATEIMAGEMASK) {
+                const HWND list = notification.hwndFrom;
+                bool all = ListView_GetItemCount(list) != 0;
+                for (int row = 0; all && row < ListView_GetItemCount(list); ++row)
+                    all = ListView_GetCheckState(list, row) != 0;
+                SendMessageW(layout->Find(L"CheckBoxAll"), BM_SETCHECK, all ? BST_CHECKED : BST_UNCHECKED, 0);
+            }
+        }
         LRESULT result{};
-        if (!layout->Notify(*reinterpret_cast<const NMHDR*>(lParam), result)) return FALSE;
+        if (!layout->Notify(notification, result)) return FALSE;
         SetWindowLongPtrW(dialog, DWLP_MSGRESULT, result);
         return TRUE;
     }
@@ -137,7 +152,9 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         if (state->files && node && node->name == L"CheckBoxAll") {
             const HWND list = layout->Find(L"ListViewFiles");
             const auto checked = SendMessageW(layout->Find(L"CheckBoxAll"), BM_GETCHECK, 0, 0) == BST_CHECKED;
+            state->updatingSelection = true;
             for (int row = 0; row < ListView_GetItemCount(list); ++row) ListView_SetCheckState(list, row, checked);
+            state->updatingSelection = false;
             return TRUE;
         }
         const auto language = layout->Find(L"ComboBoxLanguage");

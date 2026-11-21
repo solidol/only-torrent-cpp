@@ -3,6 +3,7 @@
 # | UK  Створює ізольовані торренти для перевірки відновлення задач.       |
 # +-----------------------------------------------------------------------+
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -27,6 +28,12 @@ def main():
         for path in paths:
             create(path)
         subprocess.run([probe, *paths, root], env=env, check=True, timeout=30)
+        profile = root / "profile"
+        reachable = {json.loads(path.read_text(encoding="utf-8"))["resumeFile"]
+                     for path in (profile / "Tasks").iterdir() if path.suffix in {".json", ".bak"}}
+        resume = {path.name for path in (profile / "Resume").iterdir()}
+        assert resume == reachable - {""}, (resume, reachable)
+        assert not list(profile.rglob("*.tmp"))
 
 
 if __name__ == "__main__":

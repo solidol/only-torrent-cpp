@@ -14,6 +14,7 @@ struct StoredTask {
     DownloadPlan plan;
     bool running{};
     int order{};
+    std::string resumeFile;
 };
 
 class TaskStore {
@@ -22,13 +23,13 @@ public:
     ~TaskStore();
     TaskStore(const TaskStore&) = delete;
     TaskStore& operator=(const TaskStore&) = delete;
-    std::vector<StoredTask> Load();
+    std::vector<StoredTask> Load(int& failed);
     int AllocateId();
     std::filesystem::path Source(const StoredTask& task) const;
     void SaveSource(const StoredTask& task, const std::vector<char>& bytes) const;
     void Save(const StoredTask& task) const;
     std::vector<char> Resume(const StoredTask& task) const;
-    void SaveResume(const StoredTask& task, const std::vector<char>& bytes) const;
+    void SaveResume(StoredTask& task, const std::vector<char>& bytes) const;
 
 private:
     struct Lock;
