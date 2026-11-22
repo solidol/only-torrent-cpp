@@ -28,6 +28,8 @@
 
 Для перевірки відновлення зібрати ціль `otorrent_task_restore_test` у конфігурації Release і виконати `python tests/task_restore.py build/Release/otorrent_task_restore_test.exe out/Release`.
 
+У меню «Файл → Імпорт задач» виберіть BitComet (`Downloads.xml`) або µTorrent (`resume.dat`), прочитайте список і позначте потрібні задачі. Потрібен службовий файл `.torrent`. За замовчуванням задачі додаються призупиненими. Діалог також пропонує перевірку даних або запуск. Для перевірки обох форматів через GUI виконайте `python -X utf8 tests/task_import.py`.
+
 - [Правила розробки](AGENTS.md)
 - [План перенесення і пріоритети](docs/ROADMAP.md)
 - [Архітектура та структура коду](docs/ARCHITECTURE.md)

@@ -4,6 +4,8 @@
 // +------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
+#include <map>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -11,6 +13,8 @@ struct DownloadPlan {
     std::vector<int> priorities;
     std::vector<int> order;
     bool sequential{};
+    std::map<int, std::string> renamedFiles;
+    std::vector<std::string> trackers;
 };
 
 struct DownloadFile {
@@ -18,4 +22,7 @@ struct DownloadFile {
     std::wstring name;
     std::int64_t size;
     int priority;
+    std::int64_t offset{};
 };
+
+bool SafeTorrentPath(const std::filesystem::path& path);

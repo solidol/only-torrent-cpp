@@ -16,6 +16,7 @@ public:
     explicit TorrentSource(const std::filesystem::path& path);
     std::wstring Name() const;
     std::int64_t Size() const;
+    std::string InfoHash() const;
     std::vector<DownloadFile> Files() const;
 
 private:

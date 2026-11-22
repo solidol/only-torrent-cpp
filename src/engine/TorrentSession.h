@@ -48,6 +48,7 @@ public:
     void MoveTask(int task, int direction);
     int QueuePosition(int task) const;
     bool StorageProblem() const;
+    bool HasTorrent(std::string_view hash) const;
     std::vector<TorrentSnapshot> Snapshot();
     std::vector<std::uint8_t> Pieces(int task);
     std::vector<TrackerSnapshot> Trackers(int task) const;

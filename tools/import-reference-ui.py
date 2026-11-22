@@ -118,6 +118,8 @@ def emit_form(nodes):
         if form_name == "FormAddTorrent" and name in ("ListViewFiles", "ListViewOrder"):
             widths = (500, 110, 75) if name == "ListViewFiles" else (50, 490, 105, 115)
             items = [(text, width) for (text, _), width in zip(items, widths)]
+        if name == "ListViewTasks":
+            items = [(text, width) for (text, _), width in zip(items, (245, 290, 275))]
         if items:
             items_by_index[index] = items
             output.append(f"constexpr Item {form_name}{name}[] = {{")

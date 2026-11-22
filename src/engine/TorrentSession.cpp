@@ -49,16 +49,6 @@ std::vector<lt::download_priority_t> Priorities(const DownloadPlan& plan)
     return priorities;
 }
 
-std::string InfoHash(const lt::torrent_info& info)
-{
-    constexpr char hex[] = "0123456789abcdef";
-    std::string result;
-    for (const unsigned char byte : info.info_hash().to_string()) {
-        result += hex[byte >> 4];
-        result += hex[byte & 15];
-    }
-    return result;
-}
 }
 
 struct TorrentSession::State {
@@ -101,6 +91,15 @@ int TorrentSession::State::Add(std::shared_ptr<lt::torrent_info> info, StoredTas
     parameters.ti = std::move(info);
     parameters.save_path = task.folder.u8string();
     parameters.file_priorities = Priorities(task.plan);
+    for (const auto& [index, name] : task.plan.renamedFiles) {
+        if (index < 0 || index >= parameters.ti->num_files() || !SafeTorrentPath(std::filesystem::u8path(name)))
+            throw std::runtime_error("Invalid imported file mapping");
+        parameters.renamed_files[lt::file_index_t(index)] = name;
+    }
+    if (!task.plan.trackers.empty()) {
+        parameters.flags |= lt::torrent_flags::override_trackers;
+        parameters.trackers = task.plan.trackers;
+    }
     // File choices from JSON take precedence over old piece priorities in fast-resume.
     parameters.piece_priorities.clear();
     parameters.flags |= lt::torrent_flags::duplicate_is_error | lt::torrent_flags::paused;
@@ -119,7 +118,7 @@ int TorrentSession::Add(const TorrentSource& source, const std::filesystem::path
 {
     if (!state_) state_ = std::make_unique<State>();
     const int id = state_->store ? state_->store->AllocateId() : static_cast<int>(state_->entries.size()) + 1;
-    const int row = state_->Add(source.metadata_, {id, InfoHash(*source.metadata_), folder,
+    const int row = state_->Add(source.metadata_, {id, source.InfoHash(), folder,
         std::move(plan), start, id}, lt::add_torrent_params{});
     if (state_->store) {
         const auto& task = state_->entries[row].task;
@@ -145,7 +144,7 @@ int TorrentSession::Restore(const std::filesystem::path& profile)
     for (auto& task : state->store->Load(failures)) {
         try {
             const TorrentSource source(state->store->Source(task));
-            if (InfoHash(*source.metadata_) != task.hash) throw std::runtime_error("Task source changed");
+            if (source.InfoHash() != task.hash) throw std::runtime_error("Task source changed");
             auto bytes = state->store->Resume(task);
             lt::error_code error;
             auto resume = bytes.empty() ? lt::add_torrent_params{} : lt::read_resume_data(bytes, error);
@@ -219,9 +218,12 @@ std::vector<DownloadFile> TorrentSession::Files(int task) const
     const auto& storage = info->files();
     const auto append = [&](lt::file_index_t file) {
         const int index = static_cast<int>(file);
-        if (!storage.pad_file_at(file))
-            files.push_back({index, std::filesystem::u8path(storage.file_path(file)).wstring(),
+        if (!storage.pad_file_at(file)) {
+            const auto mapped = entry.task.plan.renamedFiles.find(index);
+            const auto path = mapped == entry.task.plan.renamedFiles.end() ? storage.file_path(file) : mapped->second;
+            files.push_back({index, std::filesystem::u8path(path).wstring(),
                 storage.file_size(file), entry.task.plan.priorities[index]});
+        }
     };
     if (entry.task.plan.order.empty()) {
         for (const auto file : storage.file_range()) append(file);
@@ -293,6 +295,12 @@ void TorrentSession::State::ApplyOrder(Entry& entry)
 }
 
 bool TorrentSession::StorageProblem() const { return state_ && state_->storageProblem; }
+
+bool TorrentSession::HasTorrent(std::string_view hash) const
+{
+    return state_ && std::any_of(state_->entries.begin(), state_->entries.end(),
+        [&](const auto& entry) { return entry.task.hash == hash; });
+}
 
 void TorrentSession::State::PollAlerts()
 {

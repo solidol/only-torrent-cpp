@@ -191,7 +191,14 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
              name == L"MenuItemRemoveFiles" || name == L"ToolButtonRemoveFiles" ||
              name == L"MenuItemRecheck" || name == L"MenuItemFolder") RunTaskAction(name);
     else if (name == L"MenuItemAddLink") ShowReferenceDialog(m_hWnd, ReferenceWindow::AddLink, dark_);
-    else if (name == L"MenuItemImport") ShowReferenceDialog(m_hWnd, ReferenceWindow::ImportTasks, dark_);
+    else if (name == L"MenuItemImport") {
+        if (storageUnavailable_)
+            MessageBox(Tr(L"ui.storage.unavailable"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+        else {
+            ShowTaskImportDialog(m_hWnd, dark_, transfers_);
+            UpdateTransfers();
+        }
+    }
     else if (name == L"MenuItemPreferences" || name == L"ToolButtonPreferences")
         ShowReferenceDialog(m_hWnd, ReferenceWindow::Preferences, dark_);
     else if (name == L"MenuItemAbout") ShowReferenceDialog(m_hWnd, ReferenceWindow::About, dark_);

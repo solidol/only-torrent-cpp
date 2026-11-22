@@ -101,6 +101,23 @@ StoredTask Decode(const fs::path& path, int id)
     task.plan.sequential = data.at("sequential").as_bool();
     DecodeList(data, "filePriorities", task.plan.priorities);
     DecodeList(data, "fileOrder", task.plan.order);
+    if (const auto paths = data.if_contains("renamedFiles")) {
+        for (const auto& entry : paths->as_object()) {
+            const auto key = entry.key();
+            int index{};
+            const auto decoded = std::from_chars(key.data(), key.data() + key.size(), index);
+            if (decoded.ec != std::errc{} || decoded.ptr != key.data() + key.size() || index < 0)
+                throw std::runtime_error("Invalid file index");
+            const auto& name = entry.value().as_string();
+            task.plan.renamedFiles.emplace(index, std::string(name.data(), name.size()));
+        }
+    }
+    if (const auto trackers = data.if_contains("trackers")) {
+        for (const auto& tracker : trackers->as_array()) {
+            const auto& url = tracker.as_string();
+            task.plan.trackers.emplace_back(url.data(), url.size());
+        }
+    }
     if (const auto resume = data.if_contains("resumeFile")) {
         const auto& name = resume->as_string();
         task.resumeFile.assign(name.data(), name.size());
@@ -197,12 +214,17 @@ void TaskStore::SaveSource(const StoredTask& task, const std::vector<char>& byte
 void TaskStore::Save(const StoredTask& task) const
 {
     json::array priorities, order;
+    json::array trackers;
+    json::object paths;
     for (int priority : task.plan.priorities) priorities.emplace_back(priority);
     for (int file : task.plan.order) order.emplace_back(file);
+    for (const auto& [index, path] : task.plan.renamedFiles) paths[std::to_string(index)] = path;
+    for (const auto& tracker : task.plan.trackers) trackers.emplace_back(tracker);
     const auto data = json::serialize(json::object{
         {"schemaVersion", 1}, {"infoHash", task.hash}, {"savePath", task.folder.u8string()},
         {"queueOrder", task.order}, {"running", task.running}, {"sequential", task.plan.sequential},
         {"filePriorities", std::move(priorities)}, {"fileOrder", std::move(order)},
+        {"renamedFiles", std::move(paths)}, {"trackers", std::move(trackers)},
         {"resumeFile", task.resumeFile}
     });
     const auto path = Path(task.id, L"Tasks", L".json");

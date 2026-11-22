@@ -31,6 +31,17 @@ std::wstring TorrentSource::Name() const
 
 std::int64_t TorrentSource::Size() const { return metadata_->total_size(); }
 
+std::string TorrentSource::InfoHash() const
+{
+    constexpr char hex[] = "0123456789abcdef";
+    std::string result;
+    for (const unsigned char byte : metadata_->info_hash().to_string()) {
+        result += hex[byte >> 4];
+        result += hex[byte & 15];
+    }
+    return result;
+}
+
 std::vector<DownloadFile> TorrentSource::Files() const
 {
     std::vector<DownloadFile> files;
@@ -38,7 +49,7 @@ std::vector<DownloadFile> TorrentSource::Files() const
     for (const auto index : storage.file_range()) {
         if (storage.pad_file_at(index)) continue;
         files.push_back({static_cast<int>(index), std::filesystem::u8path(storage.file_path(index)).wstring(),
-            storage.file_size(index), 4});
+            storage.file_size(index), 4, storage.file_offset(index)});
     }
     return files;
 }

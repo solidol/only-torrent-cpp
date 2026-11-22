@@ -11,6 +11,7 @@ set(WTL_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/.deps/WTL-main/Include" CACHE PATH 
 set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/out" CACHE PATH "Runnable builds" FORCE)
 
 add_library(otorrent_engine STATIC src/engine/TorrentSession.cpp src/engine/TorrentSource.cpp
+    src/engine/DownloadPlan.cpp src/commands/TaskImport.cpp
     src/storage/TaskStore.cpp)
 target_compile_features(otorrent_engine PUBLIC cxx_std_17)
 set_property(TARGET otorrent_engine PROPERTY MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
@@ -19,7 +20,8 @@ target_compile_definitions(otorrent_engine PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
     TORRENT_LINKING_SHARED BOOST_ALL_NO_LIB BOOST_ASIO_ENABLE_CANCELIO)
 target_include_directories(otorrent_engine SYSTEM PRIVATE
     "${LIBTORRENT_SDK}/include" "${BASE_PROJECT}/deps/boost_1_78_0")
-target_link_libraries(otorrent_engine PUBLIC "${LIBTORRENT_SDK}/lib/torrent-rasterbar.lib" ws2_32 ole32)
+target_link_libraries(otorrent_engine PUBLIC "${LIBTORRENT_SDK}/lib/torrent-rasterbar.lib" ws2_32 ole32
+    xmllite shlwapi shell32)
 
 add_executable(otorrent WIN32
     src/app/Main.cpp
@@ -37,6 +39,7 @@ add_executable(otorrent WIN32
     src/ui/ReferenceDialog.cpp
     src/ui/TransferProgress.cpp
     src/ui/TorrentFilePicker.cpp
+    src/ui/TaskImportDialog.cpp
     resources/Client.rc
 )
 target_compile_features(otorrent PRIVATE cxx_std_17)

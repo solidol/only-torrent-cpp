@@ -96,9 +96,9 @@ constexpr Item FormImportTasksComboBoxSource[] = {
     {L"form.FormImportTasks.ComboBoxSource.item.1", 0},
 };
 constexpr Item FormImportTasksListViewTasks[] = {
-    {L"form.FormImportTasks.ListViewTasks.item.0", 50},
-    {L"form.FormImportTasks.ListViewTasks.item.1", 50},
-    {L"form.FormImportTasks.ListViewTasks.item.2", 50},
+    {L"form.FormImportTasks.ListViewTasks.item.0", 245},
+    {L"form.FormImportTasks.ListViewTasks.item.1", 290},
+    {L"form.FormImportTasks.ListViewTasks.item.2", 275},
 };
 constexpr Node FormImportTasksNodes[] = {
     {Kind::Label, -1, L"LabelSource", L"form.FormImportTasks.LabelSource.text", {16, 19, 44, 15}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},

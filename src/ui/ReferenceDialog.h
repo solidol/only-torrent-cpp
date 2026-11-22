@@ -11,6 +11,8 @@
 #include <string>
 
 void ShowReferenceDialog(HWND owner, ReferenceWindow window, bool dark = false);
+class TorrentSession;
+void ShowTaskImportDialog(HWND owner, bool dark, TorrentSession& session);
 
 struct TorrentDestination {
     std::filesystem::path folder;

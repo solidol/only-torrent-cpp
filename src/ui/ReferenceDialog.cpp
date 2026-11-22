@@ -4,6 +4,7 @@
 // +----------------------------------------------------------------------+
 #include "Localization.h"
 #include "ReferenceDialog.h"
+#include "TaskImportDialog.h"
 #include "TorrentFilePicker.h"
 #include <memory>
 #include <algorithm>
@@ -19,6 +20,8 @@ struct DialogState {
     const std::vector<DownloadFile>* files{};
     std::unique_ptr<TorrentFilePicker> filePicker{};
     std::optional<TorrentDestination> destination{};
+    TorrentSession* session{};
+    std::unique_ptr<TaskImportDialog> importer{};
 };
 
 void BrowseForFolder(HWND dialog, HWND edit)
@@ -70,6 +73,7 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         SetWindowTextW(dialog, Tr(layout.Definition().title));
         CenterDialog(dialog, layout);
         layout.Create(dialog);
+        if (state.session) state.importer = std::make_unique<TaskImportDialog>(dialog, layout, *state.session);
         if (state.torrentName) {
             SetWindowTextW(layout.Find(L"LabelName"), state.torrentName->c_str());
             const auto size = TrFormat(L"ui.bytes", {std::to_wstring(state.size)});
@@ -89,6 +93,12 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
     if (!state) return FALSE;
     const auto layout = &state->layout;
     switch (message) {
+    case WM_TIMER:
+        if (state->importer && wParam == 1) {
+            state->importer->Tick();
+            return TRUE;
+        }
+        return FALSE;
     case WM_SIZE: layout->Arrange(); return TRUE;
     case WM_GETMINMAXINFO:
         layout->MinimumSize(*reinterpret_cast<MINMAXINFO*>(lParam));
@@ -103,6 +113,7 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
     case WM_NOTIFY: {
         const auto& notification = *reinterpret_cast<const NMHDR*>(lParam);
         if (state->filePicker) state->filePicker->Notify(notification);
+        if (state->importer) state->importer->Notify(notification);
         LRESULT result{};
         if (!layout->Notify(notification, result)) return FALSE;
         SetWindowLongPtrW(dialog, DWLP_MSGRESULT, result);
@@ -111,6 +122,7 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
     case WM_COMMAND: {
         const int id = LOWORD(wParam);
         const auto* node = layout->Command(id);
+        if (state->importer && node && state->importer->Command(node->name, HIWORD(wParam))) return TRUE;
         if (state->filePicker && node && state->filePicker->Command(node->name, HIWORD(wParam)))
             return TRUE;
         const auto language = layout->Find(L"ComboBoxLanguage");
@@ -194,6 +206,13 @@ void RunDialog(HWND owner, DialogState& state)
 void ShowReferenceDialog(HWND owner, ReferenceWindow window, bool dark)
 {
     DialogState state{FormLayout(ReferenceForm(window), dark)};
+    RunDialog(owner, state);
+}
+
+void ShowTaskImportDialog(HWND owner, bool dark, TorrentSession& session)
+{
+    DialogState state{FormLayout(ReferenceForm(ReferenceWindow::ImportTasks), dark)};
+    state.session = &session;
     RunDialog(owner, state);
 }
 
