@@ -31,7 +31,7 @@ void MainWindow::UpdateFiles(int task)
             item.pszText = const_cast<wchar_t*>(file.name.c_str());
             item.lParam = file.index;
             if (ListView_InsertItem(list, &item) < 0) break;
-            auto size = std::to_wstring(file.size);
+            auto size = FormatSize(file.size);
             ListView_SetItemText(list, row, 1, size.data());
             ListView_SetItemText(list, row, 2, const_cast<wchar_t*>(Priority(file.priority)));
         }

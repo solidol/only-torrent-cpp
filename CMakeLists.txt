@@ -5,7 +5,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(OnlyTorrentCpp LANGUAGES CXX RC)
 
-set(BASE_PROJECT "C:/GIT/Only Torrent" CACHE PATH "Reference project with Boost headers and libtorrent licenses")
+set(BASE_PROJECT "${CMAKE_CURRENT_SOURCE_DIR}/../Only Torrent" CACHE PATH "Reference project with Boost headers and libtorrent licenses")
 set(LIBTORRENT_SDK "${CMAKE_CURRENT_SOURCE_DIR}/.deps/libtorrent-1.2.19" CACHE PATH "Prebuilt upstream libtorrent x64 SDK")
 set(WTL_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/.deps/WTL-main/Include" CACHE PATH "WTL headers")
 set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/out" CACHE PATH "Runnable builds" FORCE)

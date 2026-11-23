@@ -77,10 +77,10 @@ void MainWindow::UpdateTransfers()
             if (ListView_InsertItem(list, &item) < 0) break;
         }
         const auto queue = task.queuePosition >= 0 ? std::to_wstring(task.queuePosition + 1) : std::wstring{};
-        std::wstring fields[]{queue, task.name, std::to_wstring(task.size),
+        std::wstring fields[]{queue, task.name, FormatSize(task.size),
             std::to_wstring(task.progress / 10000) + L"%", Tr(task.state.c_str()), std::to_wstring(task.seeds),
             std::to_wstring(task.peers), Rate(task.downloadRate), Rate(task.uploadRate),
-            std::to_wstring(task.downloaded), std::to_wstring(task.remaining), std::to_wstring(task.uploaded)};
+            FormatSize(task.downloaded), FormatSize(task.remaining), FormatSize(task.uploaded)};
         for (int column = 0; column < static_cast<int>(std::size(fields)); ++column) {
             ListView_SetItemText(list, row, column, fields[column].data());
         }
@@ -141,7 +141,7 @@ void MainWindow::UpdateTransferDetails()
     auto pieces = transfers_.Pieces(task.taskIndex);
     const auto title = TrFormat(L"ui.transfer.heading", {Tr(task.state.c_str()), std::to_wstring(task.progress / 10000)});
     const auto key = pieces.empty() ? std::wstring{} : TrFormat(L"ui.transfer.pieces", {std::to_wstring(pieces.size())});
-    const auto details = TrFormat(L"ui.transfer.details", {task.name, std::to_wstring(task.downloaded), std::to_wstring(task.size)});
+    const auto details = TrFormat(L"ui.transfer.details", {task.name, FormatSize(task.downloaded), FormatSize(task.size)});
     progress_.SetPieces(std::move(pieces), dark_);
     ::SetWindowTextW(headline, title.c_str());
     ::SetWindowTextW(legend, key.c_str());

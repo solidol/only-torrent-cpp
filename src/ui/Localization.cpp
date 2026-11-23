@@ -136,3 +136,27 @@ std::wstring TrFormat(const wchar_t* key, std::initializer_list<std::wstring_vie
     }
     return text;
 }
+
+std::wstring FormatSize(std::int64_t bytes)
+{
+    constexpr const wchar_t* units[]{L"B", L"KiB", L"MiB", L"GiB", L"TiB", L"PiB", L"EiB"};
+    if (bytes < 0) return L"—";
+    int unit = 0;
+    double value = static_cast<double>(bytes);
+    while (value >= 1024.0 && unit < 6) {
+        value /= 1024.0;
+        ++unit;
+    }
+    if (unit == 0) return std::to_wstring(bytes) + L" " + units[0];
+    auto tenths = static_cast<std::int64_t>(value * 10 + 0.5);
+    if (tenths == 10240 && unit < 6) {
+        tenths = 10;
+        ++unit;
+    }
+    auto text = std::to_wstring(tenths / 10);
+    if (tenths % 10) {
+        text += Tr(L"ui.size.decimal");
+        text += std::to_wstring(tenths % 10);
+    }
+    return text + L" " + units[unit];
+}

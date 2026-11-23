@@ -76,7 +76,7 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         if (state.session) state.importer = std::make_unique<TaskImportDialog>(dialog, layout, *state.session);
         if (state.torrentName) {
             SetWindowTextW(layout.Find(L"LabelName"), state.torrentName->c_str());
-            const auto size = TrFormat(L"ui.bytes", {std::to_wstring(state.size)});
+            const auto size = FormatSize(state.size);
             SetWindowTextW(layout.Find(L"LabelSize"), size.c_str());
             PWSTR path{};
             if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Downloads, KF_FLAG_DEFAULT, nullptr, &path))) {

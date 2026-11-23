@@ -4,10 +4,12 @@
 // +-------------------------------------------------------------------+
 #pragma once
 #include <initializer_list>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
 
+std::wstring FormatSize(std::int64_t bytes);
 void LoadLanguage();
 std::filesystem::path ProfileDirectory();
 std::string_view PreferredLanguage();

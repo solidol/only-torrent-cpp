@@ -37,7 +37,7 @@ TorrentFilePicker::TorrentFilePicker(FormLayout& layout, const std::vector<Downl
         const auto& file = files_[row];
         groups_.push_back(FileGroup(file.name));
         auto number = std::to_wstring(row + 1);
-        auto size = std::to_wstring(file.size);
+        auto size = FormatSize(file.size);
         LVITEMW item{};
         item.mask = LVIF_TEXT;
         item.iItem = row;
@@ -102,7 +102,7 @@ void TorrentFilePicker::Refresh()
         item.lParam = index;
         const int row = ListView_InsertItem(list, &item);
         if (row < 0) break;
-        auto size = std::to_wstring(file.size);
+        auto size = FormatSize(file.size);
         auto extension = std::filesystem::path(file.name).extension().wstring();
         ListView_SetItemText(list, row, 1, size.data());
         ListView_SetItemText(list, row, 2, extension.data());
@@ -156,7 +156,7 @@ void TorrentFilePicker::Summarize()
     }
     SendMessageW(layout_.Find(L"CheckBoxAll"), BM_SETCHECK, state(chosen, static_cast<int>(files_.size())), 0);
     const auto summary = TrFormat(L"ui.files.summary", {std::to_wstring(chosen), std::to_wstring(files_.size()),
-        TrFormat(L"ui.bytes", {std::to_wstring(bytes)})});
+        FormatSize(bytes)});
     SetWindowTextW(layout_.Find(L"LabelSelection"), summary.c_str());
 }
 
