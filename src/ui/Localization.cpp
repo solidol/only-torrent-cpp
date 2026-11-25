@@ -3,6 +3,7 @@
 // | UK  Завантажує каталоги UTF-8 і зберігає вибрану мову інтерфейсу.    |
 // +-------------------------------------------------------------------+
 #include "Localization.h"
+#include "../engine/TorrentSession.h"
 #include <windows.h>
 #include <shlobj.h>
 #include <boost/json.hpp>
@@ -88,12 +89,29 @@ std::filesystem::path ProfileDirectory() { return Profile(); }
 
 std::string_view PreferredLanguage() { return language; }
 
-bool SaveLanguage(std::string_view locale)
+TransferLimits LoadTransferLimits()
+{
+    const auto settings = ReadObject(settingsPath);
+    const auto number = [&](const char* key, int fallback, int minimum, int maximum) {
+        const auto value = settings.if_contains(key);
+        if (!value || !value->is_int64()) return fallback;
+        const auto parsed = value->as_int64();
+        return parsed >= minimum && parsed <= maximum ? static_cast<int>(parsed) : fallback;
+    };
+    return {number("downloadLimitKiB", 0, 0, TransferLimits::maxRateKiB),
+        number("uploadLimitKiB", 0, 0, TransferLimits::maxRateKiB),
+        number("activeTaskLimit", 5, 1, TransferLimits::maxTasks)};
+}
+
+bool SavePreferences(std::string_view locale, TransferLimits limits)
 {
     if (settingsPath.empty() || (locale != "uk-UA" && locale != "en-US")) return false;
     auto settings = ReadObject(settingsPath);
     if (!settings.if_contains("schemaVersion")) settings["schemaVersion"] = 1;
     settings["interfaceLanguage"] = json::string(json::string_view(locale.data(), locale.size()));
+    settings["downloadLimitKiB"] = limits.downloadKiB;
+    settings["uploadLimitKiB"] = limits.uploadKiB;
+    settings["activeTaskLimit"] = limits.tasks;
     std::error_code error;
     fs::create_directories(settingsPath.parent_path(), error);
     if (error) return false;

@@ -93,6 +93,7 @@ LRESULT MainWindow::OnCreate(UINT, WPARAM, LPARAM, BOOL& handled)
     try {
         const auto profile = ProfileDirectory();
         if (profile.empty()) throw std::runtime_error("Profile unavailable");
+        transfers_.SetLimits(LoadTransferLimits());
         const int failures = transfers_.Restore(profile);
         UpdateTransfers();
         if (failures) MessageBox(Tr(L"ui.storage.restoreError"), Tr(form.title), MB_ICONWARNING);

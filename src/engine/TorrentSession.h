@@ -13,6 +13,14 @@
 
 class TorrentSource;
 
+struct TransferLimits {
+    static constexpr int maxRateKiB = 1048576;
+    static constexpr int maxTasks = 10000;
+    int downloadKiB{};
+    int uploadKiB{};
+    int tasks{5};
+};
+
 struct TorrentSnapshot {
     std::wstring name, state;
     std::int64_t size{}, downloaded{}, remaining{}, uploaded{};
@@ -48,6 +56,7 @@ public:
     void MoveTask(int task, int direction);
     int QueuePosition(int task) const;
     bool StorageProblem() const;
+    void SetLimits(TransferLimits limits);
     bool HasTorrent(std::string_view hash) const;
     std::vector<TorrentSnapshot> Snapshot();
     std::vector<std::uint8_t> Pieces(int task);
@@ -56,4 +65,5 @@ public:
 private:
     struct State;
     std::unique_ptr<State> state_;
+    TransferLimits limits_;
 };

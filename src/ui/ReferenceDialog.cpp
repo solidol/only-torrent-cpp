@@ -5,6 +5,7 @@
 #include "Localization.h"
 #include "ReferenceDialog.h"
 #include "TaskImportDialog.h"
+#include "../engine/TorrentSession.h"
 #include "TorrentFilePicker.h"
 #include <memory>
 #include <algorithm>
@@ -21,8 +22,24 @@ struct DialogState {
     std::unique_ptr<TorrentFilePicker> filePicker{};
     std::optional<TorrentDestination> destination{};
     TorrentSession* session{};
+    TorrentSession* preferences{};
     std::unique_ptr<TaskImportDialog> importer{};
 };
+
+int ReadLimit(HWND control, int minimum, int maximum)
+{
+    wchar_t text[32]{};
+    const int length = GetWindowTextLengthW(control);
+    if (length < 1 || length >= static_cast<int>(ARRAYSIZE(text))) return -1;
+    if (GetWindowTextW(control, text, ARRAYSIZE(text)) != length) return -1;
+    int value = 0;
+    for (int i = 0; i < length; ++i) {
+        if (text[i] < L'0' || text[i] > L'9') return -1;
+        value = value * 10 + (text[i] - L'0');
+        if (value > maximum) return -1;
+    }
+    return value < minimum ? -1 : value;
+}
 
 void BrowseForFolder(HWND dialog, HWND edit)
 {
@@ -73,6 +90,12 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         SetWindowTextW(dialog, Tr(layout.Definition().title));
         CenterDialog(dialog, layout);
         layout.Create(dialog);
+        if (state.preferences) {
+            const auto limits = LoadTransferLimits();
+            SetWindowTextW(layout.Find(L"EditDownload"), std::to_wstring(limits.downloadKiB).c_str());
+            SetWindowTextW(layout.Find(L"EditUpload"), std::to_wstring(limits.uploadKiB).c_str());
+            SetWindowTextW(layout.Find(L"EditConnections"), std::to_wstring(limits.tasks).c_str());
+        }
         if (state.session) state.importer = std::make_unique<TaskImportDialog>(dialog, layout, *state.session);
         if (state.torrentName) {
             SetWindowTextW(layout.Find(L"LabelName"), state.torrentName->c_str());
@@ -126,16 +149,30 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         if (state->filePicker && node && state->filePicker->Command(node->name, HIWORD(wParam)))
             return TRUE;
         const auto language = layout->Find(L"ComboBoxLanguage");
-        if (language && node && (node->name == L"ButtonOk" || node->name == L"ButtonApply")) {
+        if (state->preferences && (id == IDOK ||
+            (node && (node->name == L"ButtonOk" || node->name == L"ButtonApply")))) {
+            const TransferLimits limits{
+                ReadLimit(layout->Find(L"EditDownload"), 0, TransferLimits::maxRateKiB),
+                ReadLimit(layout->Find(L"EditUpload"), 0, TransferLimits::maxRateKiB),
+                ReadLimit(layout->Find(L"EditConnections"), 1, TransferLimits::maxTasks)
+            };
+            if (limits.downloadKiB < 0 || limits.uploadKiB < 0 || limits.tasks < 0) {
+                MessageBoxW(dialog, Tr(L"ui.limits.invalid"), Tr(L"form.FormMain.title"), MB_ICONWARNING);
+                return TRUE;
+            }
             const auto selection = SendMessageW(language, CB_GETCURSEL, 0, 0);
             const std::string_view locale = selection == 1 ? "en-US" : "uk-UA";
-            if (locale != PreferredLanguage()) {
-                const bool saved = SaveLanguage(locale);
-                MessageBoxW(dialog, Tr(saved ? L"ui.language.restart" : L"ui.language.error"),
-                    Tr(L"form.FormMain.title"), saved ? MB_ICONINFORMATION : MB_ICONERROR);
-                if (!saved) return TRUE;
+            const bool languageChanged = locale != PreferredLanguage();
+            if (!SavePreferences(locale, limits)) {
+                MessageBoxW(dialog, Tr(L"ui.limits.saveError"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+                return TRUE;
             }
-            if (node->name == L"ButtonApply") return TRUE;
+            state->preferences->SetLimits(limits);
+            if (languageChanged)
+                MessageBoxW(dialog, Tr(L"ui.language.restart"), Tr(L"form.FormMain.title"), MB_ICONINFORMATION);
+            if (node && node->name == L"ButtonApply") return TRUE;
+            EndDialog(dialog, IDOK);
+            return TRUE;
         }
         if (state->torrentName && (id == IDOK || (node && node->kind == Kind::Button))) {
             const HWND folder = layout->Find(L"ComboBoxFolder");
@@ -206,6 +243,13 @@ void RunDialog(HWND owner, DialogState& state)
 void ShowReferenceDialog(HWND owner, ReferenceWindow window, bool dark)
 {
     DialogState state{FormLayout(ReferenceForm(window), dark)};
+    RunDialog(owner, state);
+}
+
+void ShowPreferencesDialog(HWND owner, bool dark, TorrentSession& session)
+{
+    DialogState state{FormLayout(ReferenceForm(ReferenceWindow::Preferences), dark)};
+    state.preferences = &session;
     RunDialog(owner, state);
 }
 

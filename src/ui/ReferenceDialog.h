@@ -12,6 +12,7 @@
 
 void ShowReferenceDialog(HWND owner, ReferenceWindow window, bool dark = false);
 class TorrentSession;
+void ShowPreferencesDialog(HWND owner, bool dark, TorrentSession& session);
 void ShowTaskImportDialog(HWND owner, bool dark, TorrentSession& session);
 
 struct TorrentDestination {

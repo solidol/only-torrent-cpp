@@ -201,7 +201,7 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
         }
     }
     else if (name == L"MenuItemPreferences" || name == L"ToolButtonPreferences")
-        ShowReferenceDialog(m_hWnd, ReferenceWindow::Preferences, dark_);
+        ShowPreferencesDialog(m_hWnd, dark_, transfers_);
     else if (name == L"MenuItemAbout") ShowReferenceDialog(m_hWnd, ReferenceWindow::About, dark_);
     else if (name == L"MenuItemUpdate") {
         if (!LaunchUpdater())

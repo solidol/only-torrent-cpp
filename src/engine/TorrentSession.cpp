@@ -51,7 +51,22 @@ std::vector<lt::download_priority_t> Priorities(const DownloadPlan& plan)
 
 }
 
+namespace {
+lt::settings_pack SessionLimits(TransferLimits limits)
+{
+    lt::settings_pack settings;
+    settings.set_int(lt::settings_pack::download_rate_limit, limits.downloadKiB * 1024);
+    settings.set_int(lt::settings_pack::upload_rate_limit, limits.uploadKiB * 1024);
+    settings.set_int(lt::settings_pack::active_limit, limits.tasks);
+    settings.set_int(lt::settings_pack::active_downloads, limits.tasks);
+    settings.set_int(lt::settings_pack::active_seeds, limits.tasks);
+    settings.set_bool(lt::settings_pack::dont_count_slow_torrents, false);
+    return settings;
+}
+}
+
 struct TorrentSession::State {
+    explicit State(TransferLimits limits) : session(SessionLimits(limits)) {}
     struct Entry {
         lt::torrent_handle handle;
         StoredTask task;
@@ -74,6 +89,12 @@ struct TorrentSession::State {
 };
 
 TorrentSession::TorrentSession() = default;
+
+void TorrentSession::SetLimits(TransferLimits limits)
+{
+    limits_ = limits;
+    if (state_) state_->session.apply_settings(SessionLimits(limits_));
+}
 TorrentSession::~TorrentSession()
 {
     if (state_ && state_->store) {
@@ -116,7 +137,7 @@ int TorrentSession::State::Add(std::shared_ptr<lt::torrent_info> info, StoredTas
 int TorrentSession::Add(const TorrentSource& source, const std::filesystem::path& folder, bool start,
     DownloadPlan plan)
 {
-    if (!state_) state_ = std::make_unique<State>();
+    if (!state_) state_ = std::make_unique<State>(limits_);
     const int id = state_->store ? state_->store->AllocateId() : static_cast<int>(state_->entries.size()) + 1;
     const int row = state_->Add(source.metadata_, {id, source.InfoHash(), folder,
         std::move(plan), start, id}, lt::add_torrent_params{});
@@ -138,7 +159,7 @@ int TorrentSession::Add(const TorrentSource& source, const std::filesystem::path
 int TorrentSession::Restore(const std::filesystem::path& profile)
 {
     if (profile.empty() || state_) return 0;
-    auto state = std::make_unique<State>();
+    auto state = std::make_unique<State>(limits_);
     state->store = std::make_unique<TaskStore>(profile);
     int failures = 0;
     for (auto& task : state->store->Load(failures)) {
