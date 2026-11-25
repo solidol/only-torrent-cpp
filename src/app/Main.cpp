@@ -5,6 +5,7 @@
 #include "../ui/MainWindow.h"
 #include "../ui/ReferenceDialog.h"
 #include "../ui/Localization.h"
+#include "../updater/Launch.h"
 
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
@@ -12,6 +13,8 @@ WTL::CAppModule _Module;
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int showCommand)
 {
+    if (std::wstring_view(arguments) != L"--updated" && PendingUpdate())
+        return LaunchUpdater() ? 0 : 1;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     const INITCOMMONCONTROLSEX controls{
         sizeof(controls), ICC_BAR_CLASSES | ICC_LISTVIEW_CLASSES | ICC_TREEVIEW_CLASSES |

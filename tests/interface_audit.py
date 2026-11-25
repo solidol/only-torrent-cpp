@@ -360,7 +360,7 @@ def checks(executable, run, locale):
         record(locale + " detail tabs", lambda: tabs(hwnd, "FormMain", "PageControlDetails", 5))
         record(locale + " preferences pages and language selector", lambda: preferences(process.pid, hwnd, locale))
         for form, menu in (("FormAddLink", "MenuItemAddLink"), ("FormImportTasks", "MenuItemImport"),
-                           ("FormUpdater", "MenuItemUpdate"), ("FormAbout", "MenuItemAbout")):
+                           ("FormAbout", "MenuItemAbout")):
             record(locale + " " + form, lambda: dialog(process.pid, hwnd, locale, form, menu))
         if locale == "uk-UA":
             record(locale + " add and task commands", lambda: transfer(process.pid, hwnd, locale, run))

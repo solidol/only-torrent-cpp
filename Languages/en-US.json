@@ -276,5 +276,17 @@
   "ui.transfer.queued": "Queued",
   "ui.transfer.refreshError": "Could not refresh the task list",
   "ui.transfer.seeding": "Seeding",
-  "ui.transfer.stateError": "Could not change the torrent state."
+  "ui.transfer.stateError": "Could not change the torrent state.",
+  "ui.update.launchError": "Could not start the updater.",
+  "ui.updater.available": "Only Torrent {0} is available. Installed version: {1}.",
+  "ui.updater.button": "Update",
+  "ui.updater.checkFailed": "Update check failed: {0}",
+  "ui.updater.checking": "Checking GitHub for updates…",
+  "ui.updater.current": "Only Torrent {0} is up to date.",
+  "ui.updater.downloading": "Downloading and verifying the package…",
+  "ui.updater.failed": "Update failed. Original files retained. {0}",
+  "ui.updater.installing": "Closing Only Torrent and installing the update…",
+  "ui.updater.recovering": "Recovering the previous update…",
+  "ui.updater.recovery": "Update recovery required: {0}",
+  "ui.updater.title": "Only Torrent Update"
 }

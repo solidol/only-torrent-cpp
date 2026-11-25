@@ -276,5 +276,17 @@
   "ui.transfer.queued": "У черзі",
   "ui.transfer.refreshError": "Не вдалося оновити стан задач",
   "ui.transfer.seeding": "Роздача",
-  "ui.transfer.stateError": "Не вдалося змінити стан торрента."
+  "ui.transfer.stateError": "Не вдалося змінити стан торрента.",
+  "ui.update.launchError": "Не вдалося запустити апдейтер.",
+  "ui.updater.available": "Доступна версія {0}. Встановлено {1}.",
+  "ui.updater.button": "Оновити",
+  "ui.updater.checkFailed": "Помилка перевірки оновлень: {0}",
+  "ui.updater.checking": "Перевірка оновлень на GitHub…",
+  "ui.updater.current": "Only Torrent {0} уже оновлено.",
+  "ui.updater.downloading": "Завантаження та перевірка пакета…",
+  "ui.updater.failed": "Оновлення не вдалося. Початкові файли збережено. {0}",
+  "ui.updater.installing": "Закриття Only Torrent і встановлення оновлення…",
+  "ui.updater.recovering": "Відновлення після перерваного оновлення…",
+  "ui.updater.recovery": "Потрібно відновити попередню версію: {0}",
+  "ui.updater.title": "Оновлення Only Torrent"
 }

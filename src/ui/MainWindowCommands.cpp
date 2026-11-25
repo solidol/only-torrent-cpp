@@ -3,6 +3,7 @@
 // | UK  Обробляє команди головного вікна й оновлює стан задач. |
 // +------------------------------------------------------------+
 #include "Localization.h"
+#include "../updater/Launch.h"
 #include "MainWindow.h"
 #include "ReferenceDialog.h"
 #include "../commands/OpenTorrent.h"
@@ -202,7 +203,10 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
     else if (name == L"MenuItemPreferences" || name == L"ToolButtonPreferences")
         ShowReferenceDialog(m_hWnd, ReferenceWindow::Preferences, dark_);
     else if (name == L"MenuItemAbout") ShowReferenceDialog(m_hWnd, ReferenceWindow::About, dark_);
-    else if (name == L"MenuItemUpdate") ShowReferenceDialog(m_hWnd, ReferenceWindow::Updater, dark_);
+    else if (name == L"MenuItemUpdate") {
+        if (!LaunchUpdater())
+            MessageBox(Tr(L"ui.update.launchError"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+    }
     else if (name == L"MenuItemExit") PostMessage(WM_CLOSE);
     else if (name == L"MenuItemTheme" || name == L"ToolButtonTheme") {
         dark_ = !dark_;

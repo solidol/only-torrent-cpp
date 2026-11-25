@@ -25,6 +25,7 @@ target_link_libraries(otorrent_engine PUBLIC "${LIBTORRENT_SDK}/lib/torrent-rast
 
 add_executable(otorrent WIN32
     src/app/Main.cpp
+    src/updater/Launch.cpp
     src/commands/OpenTorrent.cpp
     src/ui/MainWindow.cpp
     src/ui/MainWindowCommands.cpp
@@ -74,7 +75,16 @@ add_engine_test(otorrent_task_restore_test tests/TaskRestore.cpp)
 
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
 include(InstallRequiredSystemLibraries)
-install(TARGETS otorrent RUNTIME DESTINATION Release CONFIGURATIONS Release)
+add_executable(otupdater WIN32 src/updater/Main.cpp)
+target_compile_features(otupdater PRIVATE cxx_std_17)
+target_compile_definitions(otupdater PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+set_property(TARGET otupdater PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
+target_link_libraries(otupdater PRIVATE shell32 user32)
+add_custom_command(TARGET otupdater POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/src/updater/otupdater.ps1"
+        "$<TARGET_FILE_DIR:otupdater>/otupdater.ps1")
+install(FILES src/updater/otupdater.ps1 DESTINATION Release CONFIGURATIONS Release)
+install(TARGETS otorrent otupdater RUNTIME DESTINATION Release CONFIGURATIONS Release)
 install(DIRECTORY Languages DESTINATION Release CONFIGURATIONS Release)
 install(FILES "${LIBTORRENT_SDK}/bin/torrent-rasterbar.dll" ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
     DESTINATION Release CONFIGURATIONS Release)
