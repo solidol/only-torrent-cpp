@@ -3,6 +3,8 @@
 // | UK  Оголошує головне вікно WTL та обробники його повідомлень. |
 // +---------------------------------------------------------------+
 #pragma once
+#include <map>
+#include <deque>
 #include <atlbase.h>
 #include <atlapp.h>
 #include <atlwin.h>
@@ -18,10 +20,17 @@ public:
     ~MainWindow();
     BOOL PreTranslateMessage(MSG* message) override;
     void Show(int showCommand);
+    void OpenArgument(const std::wstring& argument);
+    static bool ForwardArgument(const std::wstring& argument);
 
     BEGIN_MSG_MAP(MainWindow)
         MESSAGE_HANDLER(WM_CREATE, OnCreate)
+        MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingsChanged)
         MESSAGE_HANDLER(WM_SIZE, OnSize)
+        MESSAGE_HANDLER(WM_DESTROY, OnDestroyTray)
+        MESSAGE_HANDLER(WM_APP + 20, OnTray)
+        MESSAGE_HANDLER(WM_COPYDATA, OnShellCopy)
+        MESSAGE_HANDLER(WM_APP + 21, OnShellOpen)
         MESSAGE_HANDLER(WM_NOTIFY, OnNotify)
         MESSAGE_HANDLER(WM_TIMER, OnTimer)
         MESSAGE_HANDLER(WM_COMMAND, OnCommand)
@@ -44,7 +53,22 @@ private:
 
     HMENU BuildMenu(int parent, bool popup, std::vector<ACCEL>& accelerators);
     void OpenFileDialog();
+    void OpenLinkDialog(const std::wstring& initial = {});
+    void AddTorrent(const TorrentSource& source);
     void UpdateTransfers();
+    void SetDark(bool value);
+    void LoadAppearance();
+    LRESULT OnSettingsChanged(UINT, WPARAM, LPARAM, BOOL&);
+    bool systemTheme_{};
+    bool progressBars_{true};
+    void SampleSpeed(std::int64_t download, std::int64_t upload);
+    static LRESULT CALLBACK DrawSpeed(HWND window, UINT message, WPARAM, LPARAM, UINT_PTR, DWORD_PTR data);
+    std::deque<std::pair<std::int64_t, std::int64_t>> rates_;
+    ULONGLONG lastSpeedSample_{};
+    std::deque<std::wstring> log_;
+    void ScanWatchFolder();
+    std::filesystem::path scannedFolder_;
+    std::map<std::filesystem::path, std::filesystem::file_time_type> scannedFiles_;
     void UpdateTransferCommands();
     void UpdateTransferDetails();
     void UpdateTrackers(int task);
@@ -58,6 +82,13 @@ private:
     void RunTaskAction(std::wstring_view command);
     void FilterAndSort(std::vector<TorrentSnapshot>& tasks);
     LRESULT OnCreate(UINT, WPARAM, LPARAM, BOOL& handled);
+    void SetTray(bool visible);
+    LRESULT OnTray(UINT, WPARAM, LPARAM, BOOL&);
+    LRESULT OnDestroyTray(UINT, WPARAM, LPARAM, BOOL&);
+    bool trayVisible_{};
+    LRESULT OnShellCopy(UINT, WPARAM, LPARAM, BOOL&);
+    LRESULT OnShellOpen(UINT, WPARAM, LPARAM, BOOL&);
+    std::wstring pendingShellArgument_;
     LRESULT OnSize(UINT, WPARAM, LPARAM, BOOL&);
     LRESULT OnNotify(UINT, WPARAM, LPARAM, BOOL& handled);
     LRESULT OnTimer(UINT, WPARAM, LPARAM, BOOL&);

@@ -192,12 +192,13 @@ function Stop-Client($Root) {
     $exe = Join-Path $Root 'otorrent.exe'
     foreach ($process in Get-Process -Name otorrent -ErrorAction SilentlyContinue) {
         if ($process.Path -ne $exe) { continue }
-        if (!$process.CloseMainWindow() -or !$process.WaitForExit(45000)) { throw 'Close Only Torrent and retry.' }
+        if (![NativeUpdate]::CloseClient($process.Id) -or !$process.WaitForExit(45000)) { throw 'Close Only Torrent and retry.' }
     }
 }
 
 function Start-Client($Root, [switch]$Updated) {
     $exe = Join-Path $Root 'otorrent.exe'
+    if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The updated client executable is missing.' }
     $arguments = if ($Updated) { '--updated' } else { '' }
     $identity = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if ($identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -253,6 +254,11 @@ if ($SelfTest) {
         Restore-Transaction $target
         if ((Get-Content "$target\client.bin") -ne 'old' -or (Test-Path "$target\nested")) { throw 'Interruption recovery failed' }
         $state = Install-Staged $target $stage
+        try { Start-Client $target -Updated; throw 'Unexpected restart' }
+        catch { if ($_.Exception.Message -ne 'The updated client executable is missing.') { throw } }
+        Restore-Transaction $target
+        if ((Get-Content "$target\client.bin") -ne 'old' -or (Test-Path "$target\nested")) { throw 'Restart rollback failed' }
+        $state = Install-Staged $target $stage
         $state.phase = 'committed'
         Save-Journal $target $state
         Restore-Transaction $target
@@ -276,6 +282,21 @@ public static class NativeUpdate {
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int command);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder name, int size);
     public static string GetClass(IntPtr hwnd) { var name = new StringBuilder(256); GetClassName(hwnd, name, name.Capacity); return name.ToString(); }
+    delegate bool EnumCallback(IntPtr hwnd, IntPtr parameter);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumCallback callback, IntPtr parameter);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+    public static bool CloseClient(int processId) {
+        bool posted = false;
+        EnumWindows((window, ignored) => {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner != (uint)processId || GetClass(window) != "OnlyTorrentCppMain") return true;
+            posted = PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+            return false;
+        }, IntPtr.Zero);
+        return posted;
+    }
     public static void Activate(IntPtr hwnd) { ShowWindow(hwnd, 9); SetForegroundWindow(hwnd); }
 }
 "@

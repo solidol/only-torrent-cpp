@@ -10,6 +10,9 @@
 #include <numeric>
 #include <stdexcept>
 #include <libtorrent/announce_entry.hpp>
+#include <libtorrent/bencode.hpp>
+#include <libtorrent/create_torrent.hpp>
+#include <libtorrent/magnet_uri.hpp>
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/alert_types.hpp>
 #include <libtorrent/read_resume_data.hpp>
@@ -57,10 +60,15 @@ lt::settings_pack SessionLimits(TransferLimits limits)
     lt::settings_pack settings;
     settings.set_int(lt::settings_pack::download_rate_limit, limits.downloadKiB * 1024);
     settings.set_int(lt::settings_pack::upload_rate_limit, limits.uploadKiB * 1024);
+    settings.set_int(lt::settings_pack::alert_mask, static_cast<int>(
+        lt::alert_category::error | lt::alert_category::status | lt::alert_category::storage));
     settings.set_int(lt::settings_pack::active_limit, limits.tasks);
     settings.set_int(lt::settings_pack::active_downloads, limits.tasks);
     settings.set_int(lt::settings_pack::active_seeds, limits.tasks);
     settings.set_bool(lt::settings_pack::dont_count_slow_torrents, false);
+    settings.set_bool(lt::settings_pack::enable_dht, limits.dht);
+    const auto port = std::to_string(limits.port);
+    settings.set_str(lt::settings_pack::listen_interfaces, "0.0.0.0:" + port + ",[::]:" + port);
     return settings;
 }
 }
@@ -75,6 +83,7 @@ struct TorrentSession::State {
     };
     std::unique_ptr<TaskStore> store;
     lt::session session;
+    lt::torrent_handle magnet;
     std::vector<Entry> entries;
     std::chrono::steady_clock::time_point nextSave{};
     bool storageProblem{};
@@ -85,10 +94,42 @@ struct TorrentSession::State {
     void ApplyQueue();
     void ApplyOrder(Entry& entry);
     void PollAlerts();
+    std::vector<std::wstring> events;
     void Checkpoint(bool closing);
 };
 
 TorrentSession::TorrentSession() = default;
+
+void TorrentSession::StartMagnet(const std::wstring& uri)
+{
+    if (!state_) state_ = std::make_unique<State>(limits_);
+    CancelMagnet();
+    auto parameters = lt::parse_magnet_uri(std::filesystem::path(uri).u8string());
+    parameters.flags &= ~(lt::torrent_flags::paused | lt::torrent_flags::auto_managed);
+    parameters.flags |= lt::torrent_flags::upload_mode | lt::torrent_flags::duplicate_is_error;
+    parameters.save_path = std::filesystem::temp_directory_path().u8string();
+    state_->magnet = state_->session.add_torrent(std::move(parameters));
+}
+
+std::vector<char> TorrentSession::MagnetMetadata()
+{
+    if (!state_ || !state_->magnet.is_valid()) return {};
+    const auto metadata = state_->magnet.torrent_file();
+    if (!metadata) return {};
+    lt::create_torrent torrent(*metadata);
+    for (const auto& tracker : state_->magnet.trackers()) torrent.add_tracker(tracker.url, tracker.tier);
+    std::vector<char> bytes;
+    lt::bencode(std::back_inserter(bytes), torrent.generate());
+    CancelMagnet();
+    return bytes;
+}
+
+void TorrentSession::CancelMagnet()
+{
+    if (!state_ || !state_->magnet.is_valid()) return;
+    state_->session.remove_torrent(state_->magnet);
+    state_->magnet = {};
+}
 
 void TorrentSession::SetLimits(TransferLimits limits)
 {
@@ -112,6 +153,8 @@ int TorrentSession::State::Add(std::shared_ptr<lt::torrent_info> info, StoredTas
     parameters.ti = std::move(info);
     parameters.save_path = task.folder.u8string();
     parameters.file_priorities = Priorities(task.plan);
+    parameters.download_limit = std::clamp(task.plan.downloadKiB, 0, TransferLimits::maxRateKiB) * 1024;
+    parameters.upload_limit = std::clamp(task.plan.uploadKiB, 0, TransferLimits::maxRateKiB) * 1024;
     for (const auto& [index, name] : task.plan.renamedFiles) {
         if (index < 0 || index >= parameters.ti->num_files() || !SafeTorrentPath(std::filesystem::u8path(name)))
             throw std::runtime_error("Invalid imported file mapping");
@@ -154,6 +197,11 @@ int TorrentSession::Add(const TorrentSource& source, const std::filesystem::path
     }
     state_->ApplyQueue();
     return row;
+}
+
+void TorrentSession::SetMetadataDirectory(const std::filesystem::path& folder)
+{
+    if (state_ && state_->store) state_->store->SetMetadataDirectory(folder);
 }
 
 int TorrentSession::Restore(const std::filesystem::path& profile)
@@ -323,11 +371,23 @@ bool TorrentSession::HasTorrent(std::string_view hash) const
         [&](const auto& entry) { return entry.task.hash == hash; });
 }
 
+std::vector<std::wstring> TorrentSession::TakeEvents()
+{
+    std::vector<std::wstring> result;
+    if (state_) result.swap(state_->events);
+    return result;
+}
+
 void TorrentSession::State::PollAlerts()
 {
     std::vector<lt::alert*> alerts;
     session.pop_alerts(&alerts);
     for (const auto* alert : alerts) {
+        const wchar_t* event = nullptr;
+        if (lt::alert_cast<lt::torrent_finished_alert>(alert)) event = L"ui.event.finished";
+        else if (lt::alert_cast<lt::torrent_checked_alert>(alert)) event = L"ui.event.checked";
+        else if (lt::alert_cast<lt::torrent_error_alert>(alert)) event = L"ui.event.error";
+        if (event && events.size() < 200) events.emplace_back(event);
         if (lt::alert_cast<lt::torrent_delete_failed_alert>(alert)) deleteError = true;
         const auto saved = lt::alert_cast<lt::save_resume_data_alert>(alert);
         const auto failed = lt::alert_cast<lt::save_resume_data_failed_alert>(alert);

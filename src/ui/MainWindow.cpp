@@ -88,13 +88,18 @@ LRESULT MainWindow::OnCreate(UINT, WPARAM, LPARAM, BOOL& handled)
         accelerators_ = CreateAcceleratorTableW(shortcuts.data(), static_cast<int>(shortcuts.size()));
     SetWindowText(Tr(form.title));
     layout_.Create(m_hWnd);
+    SetWindowSubclass(layout_.Find(L"PaintBoxSpeed"), DrawSpeed, 1, reinterpret_cast<DWORD_PTR>(this));
     progress_.Attach(layout_.Find(L"PaintBoxBlocks"));
+    LoadAppearance();
     SetTimer(transferTimer, 1000);
     try {
         const auto profile = ProfileDirectory();
         if (profile.empty()) throw std::runtime_error("Profile unavailable");
         transfers_.SetLimits(LoadTransferLimits());
         const int failures = transfers_.Restore(profile);
+        transfers_.SetMetadataDirectory(LoadFolderPreferences().metadataCopies);
+        ::SetPropW(m_hWnd, L"OnlyTorrentCppProfile", reinterpret_cast<HANDLE>(
+            static_cast<ULONG_PTR>(std::hash<std::wstring>{}(profile.lexically_normal().wstring()) | 1)));
         UpdateTransfers();
         if (failures) MessageBox(Tr(L"ui.storage.restoreError"), Tr(form.title), MB_ICONWARNING);
     } catch (const std::exception&) {
@@ -107,7 +112,10 @@ LRESULT MainWindow::OnCreate(UINT, WPARAM, LPARAM, BOOL& handled)
 
 LRESULT MainWindow::OnSize(UINT, WPARAM type, LPARAM, BOOL&)
 {
-    if (type != SIZE_MINIMIZED) layout_.Arrange();
+    if (type == SIZE_MINIMIZED) {
+        SetTray(true);
+        if (trayVisible_) ShowWindow(SW_HIDE);
+    } else layout_.Arrange();
     return 0;
 }
 

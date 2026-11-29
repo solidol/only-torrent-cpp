@@ -226,6 +226,7 @@ def theme(pid, hwnd):
     light = USER.SendMessageW(tree, 0x111f, 0, 0)
     toolbar_click(pid, hwnd, "ToolButtonTheme")
     wait_for(lambda: USER.SendMessageW(tree, 0x111f, 0, 0) != light, "Dark palette not applied")
+    time.sleep(USER.GetDoubleClickTime() / 1000)
     toolbar_click(pid, hwnd, "ToolButtonTheme")
     wait_for(lambda: USER.SendMessageW(tree, 0x111f, 0, 0) == light, "Light palette not restored")
     return {"light": light, "dpi": USER.GetDpiForWindow(hwnd)}

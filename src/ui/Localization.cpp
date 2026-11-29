@@ -100,10 +100,29 @@ TransferLimits LoadTransferLimits()
     };
     return {number("downloadLimitKiB", 0, 0, TransferLimits::maxRateKiB),
         number("uploadLimitKiB", 0, 0, TransferLimits::maxRateKiB),
-        number("activeTaskLimit", 5, 1, TransferLimits::maxTasks)};
+        number("activeTaskLimit", 5, 1, TransferLimits::maxTasks),
+        number("listenPort", 6881, 1, 65535), number("enableDht", 1, 0, 1) != 0};
 }
 
-bool SavePreferences(std::string_view locale, TransferLimits limits)
+FolderPreferences LoadFolderPreferences()
+{
+    const auto settings = ReadObject(settingsPath);
+    const auto path = [&](const char* key) {
+        const auto value = settings.if_contains(key);
+        if (!value || !value->is_string()) return fs::path{};
+        const auto& text = value->as_string();
+        return fs::u8path(text.begin(), text.end());
+    };
+    const auto flag = [&](const char* key, bool fallback) {
+        const auto value = settings.if_contains(key);
+        return value && value->is_bool() ? value->as_bool() : fallback;
+    };
+    return {path("downloadFolder"), path("watchFolder"), flag("watchEnabled", false),
+        flag("showAddDialog", true), flag("startOnAdd", true),
+        flag("systemTheme", false), flag("progressBars", true), path("torrentFolder")};
+}
+
+bool SavePreferences(std::string_view locale, TransferLimits limits, const FolderPreferences& folders)
 {
     if (settingsPath.empty() || (locale != "uk-UA" && locale != "en-US")) return false;
     auto settings = ReadObject(settingsPath);
@@ -112,6 +131,21 @@ bool SavePreferences(std::string_view locale, TransferLimits limits)
     settings["downloadLimitKiB"] = limits.downloadKiB;
     settings["uploadLimitKiB"] = limits.uploadKiB;
     settings["activeTaskLimit"] = limits.tasks;
+    settings["listenPort"] = limits.port;
+    settings["enableDht"] = limits.dht ? 1 : 0;
+    const auto savePath = [&](const char* key, const fs::path& path) {
+        const auto utf8 = path.u8string();
+        settings[key] = json::string(json::string_view(
+            reinterpret_cast<const char*>(utf8.data()), utf8.size()));
+    };
+    savePath("downloadFolder", folders.downloads);
+    savePath("watchFolder", folders.watch);
+    settings["watchEnabled"] = folders.watchEnabled;
+    settings["showAddDialog"] = folders.showDialog;
+    settings["startOnAdd"] = folders.start;
+    settings["systemTheme"] = folders.systemTheme;
+    settings["progressBars"] = folders.progressBars;
+    savePath("torrentFolder", folders.metadataCopies);
     std::error_code error;
     fs::create_directories(settingsPath.parent_path(), error);
     if (error) return false;

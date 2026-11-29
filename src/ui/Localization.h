@@ -15,6 +15,17 @@ std::filesystem::path ProfileDirectory();
 std::string_view PreferredLanguage();
 struct TransferLimits;
 TransferLimits LoadTransferLimits();
-bool SavePreferences(std::string_view locale, TransferLimits limits);
+struct FolderPreferences {
+    std::filesystem::path downloads;
+    std::filesystem::path watch;
+    bool watchEnabled{};
+    bool showDialog{true};
+    bool start{true};
+    bool systemTheme{};
+    bool progressBars{true};
+    std::filesystem::path metadataCopies;
+};
+FolderPreferences LoadFolderPreferences();
+bool SavePreferences(std::string_view locale, TransferLimits limits, const FolderPreferences& folders);
 const wchar_t* Tr(const wchar_t* key);
 std::wstring TrFormat(const wchar_t* key, std::initializer_list<std::wstring_view> arguments);

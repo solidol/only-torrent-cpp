@@ -6,6 +6,7 @@
 #include "../ui/ReferenceDialog.h"
 #include "../ui/Localization.h"
 #include "../updater/Launch.h"
+#include <shellapi.h>
 
 #pragma comment(linker, "/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
 
@@ -25,6 +26,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int showComm
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     LoadLanguage();
 
+    std::wstring argument;
+    int argumentCount{};
+    if (auto argv = CommandLineToArgvW(GetCommandLineW(), &argumentCount)) {
+        if (argumentCount == 2) argument = argv[1];
+        LocalFree(argv);
+    }
+    if (MainWindow::ForwardArgument(argument)) {
+        if (SUCCEEDED(com)) CoUninitialize();
+        _Module.Term();
+        return 0;
+    }
+
     WTL::CMessageLoop loop;
     _Module.AddMessageLoop(&loop);
     MainWindow window;
@@ -37,6 +50,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR arguments, int showComm
     } else if (window.CreateEx(nullptr, nullptr, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN) != nullptr) {
         loop.AddMessageFilter(&window);
         window.Show(showCommand);
+        window.OpenArgument(argument);
         result = loop.Run();
         loop.RemoveMessageFilter(&window);
     }

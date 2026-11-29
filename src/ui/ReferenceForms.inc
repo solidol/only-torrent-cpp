@@ -196,7 +196,7 @@ constexpr Node FormMainNodes[] = {
     {Kind::MenuItem, 40, L"MenuItemDetails", L"form.FormMain.MenuItemDetails.text", {0, 0, -1, -1}, Align::None, 3, 11, -1, -1, 16452, nullptr, 0, L""},
     {Kind::MenuItem, 31, L"MenuItemHelp", L"form.FormMain.MenuItemHelp.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::MenuItem, 45, L"MenuItemAbout", L"form.FormMain.MenuItemAbout.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 8304, nullptr, 0, L""},
-    {Kind::MenuItem, 45, L"MenuItemHelpContents", L"form.FormMain.MenuItemHelpContents.text", {0, 0, -1, -1}, Align::None, 3, 2, -1, -1, 112, nullptr, 0, L""},
+    {Kind::MenuItem, 45, L"MenuItemHelpContents", L"form.FormMain.MenuItemHelpContents.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 112, nullptr, 0, L""},
     {Kind::PopupMenu, -1, L"PopupMenuTorrent", L"", {576, 80, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::MenuItem, 48, L"MenuItemStart", L"form.FormMain.MenuItemStart.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::MenuItem, 48, L"MenuItemPause", L"form.FormMain.MenuItemPause.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},

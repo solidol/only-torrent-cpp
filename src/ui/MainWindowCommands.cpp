@@ -30,21 +30,107 @@ void MainWindow::OpenFileDialog()
         const auto path = OpenTorrent(m_hWnd);
         if (!path) return;
         const TorrentSource source(*path);
-        const auto destination = ChooseTorrentDestination(m_hWnd, dark_, source.Name(), source.Size(), source.Files());
-        if (!destination) return;
-        const int task = transfers_.Add(source, destination->folder, destination->start, destination->plan);
-        UpdateTransfers();
-        const auto list = layout_.Find(L"ListViewTorrents");
-        ListView_SetItemState(list, -1, 0, LVIS_SELECTED);
-        for (int row = 0; row < static_cast<int>(snapshots_.size()); ++row) {
-            if (snapshots_[row].taskIndex != task) continue;
-            ListView_SetItemState(list, row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
-            ListView_EnsureVisible(list, row, FALSE);
-            break;
-        }
+        AddTorrent(source);
     } catch (const std::exception&) {
         MessageBox(Tr(L"ui.transfer.addError"),
             Tr(L"form.FormMain.title"), MB_OK | MB_ICONERROR);
+    }
+}
+
+bool MainWindow::ForwardArgument(const std::wstring& argument)
+{
+    if (argument.empty() || argument.size() > 32767) return false;
+    if (!(argument.compare(0, 7, L"magnet:") == 0) &&
+        _wcsicmp(std::filesystem::path(argument).extension().c_str(), L".torrent") != 0) return false;
+    const auto profile = ProfileDirectory();
+    if (profile.empty()) return false;
+    const auto property = reinterpret_cast<HANDLE>(
+        static_cast<ULONG_PTR>(std::hash<std::wstring>{}(profile.lexically_normal().wstring()) | 1));
+    for (HWND window = FindWindowExW(nullptr, nullptr, L"OnlyTorrentCppMain", nullptr); window;
+         window = FindWindowExW(nullptr, window, L"OnlyTorrentCppMain", nullptr)) {
+        if (::GetPropW(window, L"OnlyTorrentCppProfile") != property) continue;
+        DWORD process{};
+        ::GetWindowThreadProcessId(window, &process);
+        AllowSetForegroundWindow(process);
+        COPYDATASTRUCT message{1, static_cast<DWORD>((argument.size() + 1) * sizeof(wchar_t)),
+            const_cast<wchar_t*>(argument.c_str())};
+        DWORD_PTR accepted{};
+        return SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&message),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &accepted) && accepted;
+    }
+    return false;
+}
+
+LRESULT MainWindow::OnShellCopy(UINT, WPARAM, LPARAM parameter, BOOL&)
+{
+    const auto* message = reinterpret_cast<const COPYDATASTRUCT*>(parameter);
+    if (!message || message->dwData != 1 || !message->lpData || !pendingShellArgument_.empty() ||
+        !::IsWindowEnabled(m_hWnd) || message->cbData < sizeof(wchar_t) * 2 ||
+        message->cbData > sizeof(wchar_t) * 32768 || message->cbData % sizeof(wchar_t)) return FALSE;
+    const auto text = static_cast<const wchar_t*>(message->lpData);
+    const auto length = message->cbData / sizeof(wchar_t) - 1;
+    if (text[length] != L'\0') return FALSE;
+    pendingShellArgument_.assign(text, length);
+    PostMessage(WM_APP + 21);
+    return TRUE;
+}
+
+LRESULT MainWindow::OnShellOpen(UINT, WPARAM, LPARAM, BOOL&)
+{
+    auto argument = std::move(pendingShellArgument_);
+    pendingShellArgument_.clear();
+    SetTray(false);
+    ShowWindow(SW_RESTORE);
+    ::SetForegroundWindow(m_hWnd);
+    OpenArgument(argument);
+    return 0;
+}
+
+void MainWindow::OpenArgument(const std::wstring& argument)
+{
+    if ((argument.compare(0, 7, L"magnet:") == 0)) { OpenLinkDialog(argument); return; }
+    if (storageUnavailable_) return;
+    const std::filesystem::path path(argument);
+    if (_wcsicmp(path.extension().c_str(), L".torrent") != 0) return;
+    try { AddTorrent(TorrentSource(path)); }
+    catch (const std::exception&) {
+        MessageBox(Tr(L"ui.transfer.addError"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+    }
+}
+
+void MainWindow::OpenLinkDialog(const std::wstring& initial)
+{
+    if (storageUnavailable_) {
+        MessageBox(Tr(L"ui.storage.unavailable"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+        return;
+    }
+    try {
+        auto bytes = RequestTorrentLink(m_hWnd, dark_, transfers_, initial);
+        if (!bytes.empty()) AddTorrent(TorrentSource(std::move(bytes)));
+    } catch (const std::exception&) {
+        MessageBox(Tr(L"ui.link.error"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+    }
+}
+
+void MainWindow::AddTorrent(const TorrentSource& source)
+{
+    const auto folders = LoadFolderPreferences();
+    if (!folders.showDialog && !folders.downloads.empty()) {
+        transfers_.Add(source, folders.downloads, folders.start);
+        UpdateTransfers();
+        return;
+    }
+    const auto destination = ChooseTorrentDestination(m_hWnd, dark_, source.Name(), source.Size(), source.Files(), source.Details());
+    if (!destination) return;
+    const int task = transfers_.Add(source, destination->folder, destination->start, destination->plan);
+    UpdateTransfers();
+    const auto list = layout_.Find(L"ListViewTorrents");
+    ListView_SetItemState(list, -1, 0, LVIS_SELECTED);
+    for (int row = 0; row < static_cast<int>(snapshots_.size()); ++row) {
+        if (snapshots_[row].taskIndex != task) continue;
+        ListView_SetItemState(list, row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        ListView_EnsureVisible(list, row, FALSE);
+        break;
     }
 }
 
@@ -58,6 +144,20 @@ void MainWindow::UpdateTransfers()
     for (const auto& task : tasks) {
         downloadRate += task.downloadRate;
         uploadRate += task.uploadRate;
+    }
+    SampleSpeed(downloadRate, uploadRate);
+    const auto events = transfers_.TakeEvents();
+    if (!events.empty()) {
+        for (const auto& event : events) {
+            if (log_.size() == 200) log_.pop_front();
+            log_.emplace_back(Tr(event.c_str()));
+        }
+        std::wstring lines;
+        for (const auto& line : log_) lines += line + L"\r\n";
+        const auto memo = layout_.Find(L"MemoLog");
+        ::SetWindowTextW(memo, lines.c_str());
+        ::SendMessageW(memo, EM_SETSEL, WPARAM(-1), -1);
+        ::SendMessageW(memo, EM_SCROLLCARET, 0, 0);
     }
     const auto selected = SelectedTasks();
     FilterAndSort(tasks);
@@ -106,6 +206,7 @@ void MainWindow::UpdateTransfers()
 
 LRESULT MainWindow::DrawTransferList(NMLVCUSTOMDRAW& drawing)
 {
+    if (!progressBars_) return CDRF_DODEFAULT;
     constexpr int progressColumn = 3;
     switch (drawing.nmcd.dwDrawStage) {
     case CDDS_PREPAINT: return CDRF_NOTIFYITEMDRAW;
@@ -191,7 +292,7 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
     else if (name == L"MenuItemRemove" || name == L"ToolButtonRemove" ||
              name == L"MenuItemRemoveFiles" || name == L"ToolButtonRemoveFiles" ||
              name == L"MenuItemRecheck" || name == L"MenuItemFolder") RunTaskAction(name);
-    else if (name == L"MenuItemAddLink") ShowReferenceDialog(m_hWnd, ReferenceWindow::AddLink, dark_);
+    else if (name == L"MenuItemAddLink") OpenLinkDialog();
     else if (name == L"MenuItemImport") {
         if (storageUnavailable_)
             MessageBox(Tr(L"ui.storage.unavailable"), Tr(L"form.FormMain.title"), MB_ICONERROR);
@@ -200,8 +301,12 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
             UpdateTransfers();
         }
     }
-    else if (name == L"MenuItemPreferences" || name == L"ToolButtonPreferences")
+    else if (name == L"MenuItemPreferences" || name == L"ToolButtonPreferences") {
         ShowPreferencesDialog(m_hWnd, dark_, transfers_);
+        LoadAppearance();
+    }
+    else if (name == L"MenuItemHelpContents")
+        MessageBox(Tr(L"ui.help.contents"), Tr(L"form.FormMain.MenuItemHelp.text"), MB_ICONINFORMATION);
     else if (name == L"MenuItemAbout") ShowReferenceDialog(m_hWnd, ReferenceWindow::About, dark_);
     else if (name == L"MenuItemUpdate") {
         if (!LaunchUpdater())
@@ -209,18 +314,8 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
     }
     else if (name == L"MenuItemExit") PostMessage(WM_CLOSE);
     else if (name == L"MenuItemTheme" || name == L"ToolButtonTheme") {
-        dark_ = !dark_;
-        layout_.SetDark(dark_);
-        menuAppearance_.Apply(m_hWnd, GetMenu(), contextMenu_, dark_);
-        UpdateTransferDetails();
-        const auto& form = layout_.Definition();
-        for (int i = 0; i < static_cast<int>(form.count); ++i) {
-            if (form.nodes[i].name == L"MenuItemTheme")
-                CheckMenuItem(GetMenu(), FormLayout::FirstControl + i, dark_ ? MF_CHECKED : MF_UNCHECKED);
-            if (form.nodes[i].name == L"ToolButtonTheme")
-                SendMessageW(layout_.Find(L"ToolBarMain"), TB_CHECKBUTTON,
-                    FormLayout::FirstControl + i, MAKELPARAM(dark_, 0));
-        }
+        systemTheme_ = false;
+        SetDark(!dark_);
     } else {
         const HWND panel = name == L"MenuItemToolbar" ? layout_.Find(L"ToolBarMain") :
             name == L"MenuItemSidebar" ? layout_.Find(L"TreeViewSidebar") :
@@ -235,16 +330,91 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
     return 0;
 }
 
+void MainWindow::ScanWatchFolder()
+{
+    if (storageUnavailable_) return;
+    const auto folders = LoadFolderPreferences();
+    if (!folders.watchEnabled || folders.watch.empty() || folders.downloads.empty()) {
+        scannedFiles_.clear();
+        return;
+    }
+    if (scannedFolder_ != folders.watch) {
+        scannedFolder_ = folders.watch;
+        scannedFiles_.clear();
+    }
+    namespace fs = std::filesystem;
+    std::error_code error;
+    for (fs::directory_iterator file(folders.watch, error), end; !error && file != end; file.increment(error)) {
+        auto extension = file->path().extension().wstring();
+        if (_wcsicmp(extension.c_str(), L".torrent") != 0) continue;
+        std::error_code probe;
+        if (!file->is_regular_file(probe)) continue;
+        const auto modified = file->last_write_time(probe);
+        if (probe) continue;
+        const auto previous = scannedFiles_.find(file->path());
+        if (previous != scannedFiles_.end() && previous->second == modified) continue;
+        try {
+            const TorrentSource source(file->path());
+            if (!transfers_.HasTorrent(source.InfoHash()))
+                transfers_.Add(source, folders.downloads, folders.start);
+            scannedFiles_.insert_or_assign(file->path(), modified);
+        } catch (const std::exception&) {
+            // A copy in progress may become readable on the next scan.
+        }
+    }
+}
+
 LRESULT MainWindow::OnTimer(UINT, WPARAM timer, LPARAM, BOOL& handled)
 {
     handled = timer == transferTimer;
     if (handled) {
         try {
+            ScanWatchFolder();
             UpdateTransfers();
         } catch (const std::exception&) {
             SendMessageW(layout_.Find(L"StatusBarMain"), SB_SETTEXTW, 0,
                 reinterpret_cast<LPARAM>(Tr(L"ui.transfer.refreshError")));
         }
+    }
+    return 0;
+}
+
+void MainWindow::SetDark(bool value)
+{
+    if (value == dark_) return;
+    dark_ = value;
+    layout_.SetDark(dark_);
+    ::InvalidateRect(layout_.Find(L"PaintBoxSpeed"), nullptr, FALSE);
+    menuAppearance_.Apply(m_hWnd, GetMenu(), contextMenu_, dark_);
+    UpdateTransferDetails();
+    const auto& form = layout_.Definition();
+    for (int i = 0; i < static_cast<int>(form.count); ++i) {
+        if (form.nodes[i].name == L"MenuItemTheme")
+            CheckMenuItem(GetMenu(), FormLayout::FirstControl + i, dark_ ? MF_CHECKED : MF_UNCHECKED);
+        if (form.nodes[i].name == L"ToolButtonTheme")
+            SendMessageW(layout_.Find(L"ToolBarMain"), TB_CHECKBUTTON,
+                FormLayout::FirstControl + i, MAKELPARAM(dark_, 0));
+    }
+}
+
+void MainWindow::LoadAppearance()
+{
+    const auto folders = LoadFolderPreferences();
+    progressBars_ = folders.progressBars;
+    systemTheme_ = folders.systemTheme;
+    BOOL handled{};
+    OnSettingsChanged(0, 0, 0, handled);
+    ::InvalidateRect(layout_.Find(L"ListViewTorrents"), nullptr, TRUE);
+}
+
+LRESULT MainWindow::OnSettingsChanged(UINT, WPARAM, LPARAM, BOOL& handled)
+{
+    handled = FALSE;
+    if (systemTheme_) {
+        DWORD light = 1, size = sizeof(light);
+        RegGetValueW(HKEY_CURRENT_USER, LR"(Software\Microsoft\Windows\CurrentVersion\Themes\Personalize)",
+            L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
+        SetDark(light == 0);
     }
     return 0;
 }

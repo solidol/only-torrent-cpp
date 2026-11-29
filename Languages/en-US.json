@@ -197,6 +197,8 @@
   "form.FormUpdater.LabelNotice.text": "Updates the application and updater. Only Torrent closes after saving tasks and starts again after a successful update.",
   "form.FormUpdater.LabelStatus.text": "Checking for updates…",
   "form.FormUpdater.title": "Updates - Only Torrent",
+  "ui.add.freeSpace": "Free disk space: {0}",
+  "ui.add.subfolderError": "Enter one valid subfolder name.",
   "ui.files.earlier": "Move file earlier",
   "ui.files.high": "High priority",
   "ui.files.later": "Move file later",
@@ -234,6 +236,8 @@
   "ui.language.restart": "Language saved. Restart the client to apply it.",
   "ui.limits.invalid": "Speed limits must be 0–1,048,576 KiB/s and the task limit 1–10,000.",
   "ui.limits.saveError": "Could not save preferences.",
+  "ui.link.error": "Could not retrieve torrent metadata.",
+  "ui.link.loading": "Receiving torrent metadata…",
   "ui.open.filter": "Torrent files (*.torrent)",
   "ui.open.title": "Open torrent file",
   "ui.queue.down": "Move down in queue",
@@ -290,5 +294,11 @@
   "ui.updater.installing": "Closing Only Torrent and installing the update…",
   "ui.updater.recovering": "Recovering the previous update…",
   "ui.updater.recovery": "Update recovery required: {0}",
-  "ui.updater.title": "Only Torrent Update"
+  "ui.updater.title": "Only Torrent Update",
+  "ui.event.finished": "Torrent finished.",
+  "ui.event.checked": "Torrent data checked.",
+  "ui.event.error": "Torrent error.",
+  "ui.speed.legend": "Download (blue) / Upload (green) — scale {0}/s",
+  "ui.help.contents": "Use File to add a torrent or link. Select a task to see its files and trackers, or right-click it for transfer actions. Use Settings to set folders and limits.",
+  "ui.shell.error": "Windows integration could not be saved."
 }

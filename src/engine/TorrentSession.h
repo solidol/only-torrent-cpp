@@ -19,6 +19,8 @@ struct TransferLimits {
     int downloadKiB{};
     int uploadKiB{};
     int tasks{5};
+    int port{6881};
+    bool dht{true};
 };
 
 struct TorrentSnapshot {
@@ -57,6 +59,11 @@ public:
     int QueuePosition(int task) const;
     bool StorageProblem() const;
     void SetLimits(TransferLimits limits);
+    void SetMetadataDirectory(const std::filesystem::path& folder);
+    void StartMagnet(const std::wstring& uri);
+    std::vector<char> MagnetMetadata();
+    void CancelMagnet();
+    std::vector<std::wstring> TakeEvents();
     bool HasTorrent(std::string_view hash) const;
     std::vector<TorrentSnapshot> Snapshot();
     std::vector<std::uint8_t> Pieces(int task);

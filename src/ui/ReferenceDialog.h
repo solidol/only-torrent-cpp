@@ -12,6 +12,8 @@
 
 void ShowReferenceDialog(HWND owner, ReferenceWindow window, bool dark = false);
 class TorrentSession;
+struct TorrentDetails;
+std::vector<char> RequestTorrentLink(HWND owner, bool dark, TorrentSession& session, const std::wstring& initial);
 void ShowPreferencesDialog(HWND owner, bool dark, TorrentSession& session);
 void ShowTaskImportDialog(HWND owner, bool dark, TorrentSession& session);
 
@@ -22,4 +24,4 @@ struct TorrentDestination {
 };
 
 std::optional<TorrentDestination> ChooseTorrentDestination(HWND owner, bool dark,
-    const std::wstring& name, std::int64_t size, const std::vector<DownloadFile>& files);
+    const std::wstring& name, std::int64_t size, const std::vector<DownloadFile>& files, const TorrentDetails& details);

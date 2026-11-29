@@ -101,6 +101,12 @@ StoredTask Decode(const fs::path& path, int id)
     task.plan.sequential = data.at("sequential").as_bool();
     DecodeList(data, "filePriorities", task.plan.priorities);
     DecodeList(data, "fileOrder", task.plan.order);
+    if (const auto rate = data.if_contains("taskDownloadKiB"))
+        if (rate->is_int64() && rate->as_int64() >= 0 && rate->as_int64() <= 1048576)
+            task.plan.downloadKiB = static_cast<int>(rate->as_int64());
+    if (const auto rate = data.if_contains("taskUploadKiB"))
+        if (rate->is_int64() && rate->as_int64() >= 0 && rate->as_int64() <= 1048576)
+            task.plan.uploadKiB = static_cast<int>(rate->as_int64());
     if (const auto paths = data.if_contains("renamedFiles")) {
         for (const auto& entry : paths->as_object()) {
             const auto key = entry.key();
@@ -206,8 +212,19 @@ fs::path TaskStore::Source(const StoredTask& task) const
     return profile_ / L"Torrents" / (task.hash + ".torrent");
 }
 
+void TaskStore::SetMetadataDirectory(const fs::path& folder)
+{
+    metadataCopies_ = folder.is_absolute() ? folder : fs::path{};
+}
+
 void TaskStore::SaveSource(const StoredTask& task, const std::vector<char>& bytes) const
 {
+    if (!metadataCopies_.empty()) {
+        fs::create_directories(metadataCopies_);
+        const auto copy = metadataCopies_ / Source(task).filename();
+        if (copy != Source(task)) Write(copy, {bytes.data(), bytes.size()}, false);
+    }
+    // Keep managed metadata with the profile so changing the copy folder cannot break restore.
     Write(Source(task), {bytes.data(), bytes.size()}, false);
 }
 
@@ -223,6 +240,7 @@ void TaskStore::Save(const StoredTask& task) const
     const auto data = json::serialize(json::object{
         {"schemaVersion", 1}, {"infoHash", task.hash}, {"savePath", task.folder.u8string()},
         {"queueOrder", task.order}, {"running", task.running}, {"sequential", task.plan.sequential},
+        {"taskDownloadKiB", task.plan.downloadKiB}, {"taskUploadKiB", task.plan.uploadKiB},
         {"filePriorities", std::move(priorities)}, {"fileOrder", std::move(order)},
         {"renamedFiles", std::move(paths)}, {"trackers", std::move(trackers)},
         {"resumeFile", task.resumeFile}

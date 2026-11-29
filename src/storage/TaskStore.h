@@ -26,6 +26,7 @@ public:
     std::vector<StoredTask> Load(int& failed);
     int AllocateId();
     std::filesystem::path Source(const StoredTask& task) const;
+    void SetMetadataDirectory(const std::filesystem::path& folder);
     void SaveSource(const StoredTask& task, const std::vector<char>& bytes) const;
     void Save(const StoredTask& task) const;
     std::vector<char> Resume(const StoredTask& task) const;
@@ -36,6 +37,7 @@ private:
     struct Lock;
     std::filesystem::path Path(int id, const wchar_t* directory, const wchar_t* extension) const;
     std::filesystem::path profile_;
+    std::filesystem::path metadataCopies_;
     std::unique_ptr<Lock> lock_;
     int lastId_{};
 };
