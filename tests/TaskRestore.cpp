@@ -2,6 +2,8 @@
 // | EN  Exercises file choices, queue order and task restoration.        |
 // | UK  Перевіряє вибір файлів, порядок черги й відновлення задач.        |
 // +-----------------------------------------------------------------------+
+#include <chrono>
+#include <thread>
 #include "../src/engine/TorrentSession.h"
 #include "../src/engine/TorrentSource.h"
 #include <fstream>
@@ -47,7 +49,13 @@ int wmain(int argc, wchar_t** argv)
             const auto files = session.Files(0);
             Require(files.size() == 2 && files[0].index == 1 && files[0].priority == 7, "Restored file order and priority");
             Require(session.QueuePosition(1) < session.QueuePosition(0), "Restored queue order");
-            Require(tasks[0].state == L"ui.transfer.paused", "Restored pause state");
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            auto pauseState = tasks[0].state;
+            while (pauseState == L"ui.transfer.checking" && std::chrono::steady_clock::now() < deadline) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                pauseState = session.Snapshot().at(0).state;
+            }
+            Require(pauseState == L"ui.transfer.paused", "Restored pause state");
         }
         {
             std::ofstream primary(profile / L"Tasks" / L"1.json", std::ios::trunc);
