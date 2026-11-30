@@ -154,6 +154,14 @@ def remote_message(pid, window, message, argument, data, read=False):
         KERNEL.CloseHandle(process)
 
 
+def size_columns(pid, window, form, name, columns):
+    listview = child(window, form, name)
+    for index in columns:
+        column = (c.c_int * 16)(1)  # LVCF_FMT
+        assert remote_message(pid, listview, 0x105f, index, column, read=True), (name, index)
+        assert column[1] & 3 == 1, (name, index, column[1])
+
+
 def toolbar_click(pid, window, name):
     toolbar = child(window, "FormMain", "ToolBarMain")
     rect = w.RECT()
@@ -293,6 +301,8 @@ def transfer(pid, hwnd, locale, run):
         raise
     try:
         controls = inspect(window, "FormAddTorrent")
+        size_columns(pid, window, "FormAddTorrent", "ListViewFiles", [1])
+        size_columns(pid, window, "FormAddTorrent", "ListViewOrder", [2])
         tabs(window, "FormAddTorrent", "PageControlTask", 4)
         overview = child(window, "FormAddTorrent", "PageControlTask")
         for _ in range(3):
@@ -353,6 +363,10 @@ def checks(executable, run, locale):
     try:
         hwnd = popup(process.pid, locale, "FormMain")
         record(locale + " main controls", lambda: inspect(hwnd, "FormMain"))
+        record(locale + " torrent size columns",
+               lambda: size_columns(process.pid, hwnd, "FormMain", "ListViewTorrents", [2, 9, 10, 11]))
+        record(locale + " file size column",
+               lambda: size_columns(process.pid, hwnd, "FormMain", "ListViewFiles", [1]))
         record(locale + " menu theme", lambda: menu_theme(hwnd))
         record(locale + " toolbar theme", lambda: theme(process.pid, hwnd))
         for name, control in (("MenuItemToolbar", "ToolBarMain"), ("MenuItemSidebar", "TreeViewSidebar"),
