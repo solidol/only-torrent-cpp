@@ -54,26 +54,40 @@ void MainWindow::OpenFileDialog()
     }
 }
 
+ULONG_PTR MainWindow::ProfileInstanceId()
+{
+    const auto profile = ProfileDirectory();
+    if (profile.empty()) return 0;
+    std::error_code error;
+    auto path = std::filesystem::weakly_canonical(profile, error);
+    if (error) path = profile.lexically_normal();
+    auto key = path.wstring();
+    CharUpperBuffW(key.data(), static_cast<DWORD>(key.size()));
+    return static_cast<ULONG_PTR>(std::hash<std::wstring>{}(key) | 1);
+}
+
 bool MainWindow::ForwardArgument(const std::wstring& argument)
 {
-    if (argument.empty() || argument.size() > 32767) return false;
-    if (!(argument.compare(0, 7, L"magnet:") == 0) &&
-        _wcsicmp(std::filesystem::path(argument).extension().c_str(), L".torrent") != 0) return false;
-    const auto profile = ProfileDirectory();
-    if (profile.empty()) return false;
-    const auto property = reinterpret_cast<HANDLE>(
-        static_cast<ULONG_PTR>(std::hash<std::wstring>{}(profile.lexically_normal().wstring()) | 1));
+    const auto property = reinterpret_cast<HANDLE>(ProfileInstanceId());
+    if (!property) return false;
     for (HWND window = FindWindowExW(nullptr, nullptr, L"OnlyTorrentCppMain", nullptr); window;
          window = FindWindowExW(nullptr, window, L"OnlyTorrentCppMain", nullptr)) {
         if (::GetPropW(window, L"OnlyTorrentCppProfile") != property) continue;
         DWORD process{};
         ::GetWindowThreadProcessId(window, &process);
         AllowSetForegroundWindow(process);
-        COPYDATASTRUCT message{1, static_cast<DWORD>((argument.size() + 1) * sizeof(wchar_t)),
-            const_cast<wchar_t*>(argument.c_str())};
+        const auto validSource = argument.size() <= 32767 &&
+            (argument.compare(0, 7, L"magnet:") == 0 ||
+             _wcsicmp(std::filesystem::path(argument).extension().c_str(), L".torrent") == 0);
+        const std::wstring empty;
+        const auto& payload = validSource ? argument : empty;
+        COPYDATASTRUCT message{1, static_cast<DWORD>((payload.size() + 1) * sizeof(wchar_t)),
+            const_cast<wchar_t*>(payload.c_str())};
         DWORD_PTR accepted{};
-        return SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&message),
-            SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &accepted) && accepted;
+        SendMessageTimeoutW(window, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&message),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK, 2000, &accepted);
+        // The profile already belongs to this window, including while a dialog is open.
+        return true;
     }
     return false;
 }
@@ -81,25 +95,25 @@ bool MainWindow::ForwardArgument(const std::wstring& argument)
 LRESULT MainWindow::OnShellCopy(UINT, WPARAM, LPARAM parameter, BOOL&)
 {
     const auto* message = reinterpret_cast<const COPYDATASTRUCT*>(parameter);
-    if (!message || message->dwData != 1 || !message->lpData || !pendingShellArgument_.empty() ||
-        !::IsWindowEnabled(m_hWnd) || message->cbData < sizeof(wchar_t) * 2 ||
-        message->cbData > sizeof(wchar_t) * 32768 || message->cbData % sizeof(wchar_t)) return FALSE;
+    if (!message || message->dwData != 1 || !message->lpData ||
+        message->cbData < sizeof(wchar_t) || message->cbData > sizeof(wchar_t) * 32768 ||
+        message->cbData % sizeof(wchar_t)) return FALSE;
     const auto text = static_cast<const wchar_t*>(message->lpData);
     const auto length = message->cbData / sizeof(wchar_t) - 1;
     if (text[length] != L'\0') return FALSE;
-    pendingShellArgument_.assign(text, length);
+    if (length && pendingShellArgument_.empty()) pendingShellArgument_.assign(text, length);
     PostMessage(WM_APP + 21);
     return TRUE;
 }
 
 LRESULT MainWindow::OnShellOpen(UINT, WPARAM, LPARAM, BOOL&)
 {
-    auto argument = std::move(pendingShellArgument_);
-    pendingShellArgument_.clear();
-    SetTray(false);
-    ShowWindow(SW_RESTORE);
-    ::SetForegroundWindow(m_hWnd);
-    OpenArgument(argument);
+    ActivateInstance();
+    if (::IsWindowEnabled(m_hWnd) && !pendingShellArgument_.empty()) {
+        auto argument = std::move(pendingShellArgument_);
+        pendingShellArgument_.clear();
+        OpenArgument(argument);
+    }
     return 0;
 }
 
@@ -393,6 +407,11 @@ LRESULT MainWindow::OnTimer(UINT, WPARAM timer, LPARAM, BOOL& handled)
     handled = timer == transferTimer;
     if (handled) {
         try {
+            if (!pendingShellArgument_.empty() && ::IsWindowEnabled(m_hWnd)) {
+                auto argument = std::move(pendingShellArgument_);
+                pendingShellArgument_.clear();
+                OpenArgument(argument);
+            }
             ScanWatchFolder();
             UpdateTransfers();
         } catch (const std::exception&) {

@@ -98,8 +98,7 @@ LRESULT MainWindow::OnCreate(UINT, WPARAM, LPARAM, BOOL& handled)
         transfers_.SetLimits(LoadTransferLimits());
         const int failures = transfers_.Restore(profile);
         transfers_.SetMetadataDirectory(LoadFolderPreferences().metadataCopies);
-        ::SetPropW(m_hWnd, L"OnlyTorrentCppProfile", reinterpret_cast<HANDLE>(
-            static_cast<ULONG_PTR>(std::hash<std::wstring>{}(profile.lexically_normal().wstring()) | 1)));
+        ::SetPropW(m_hWnd, L"OnlyTorrentCppProfile", reinterpret_cast<HANDLE>(ProfileInstanceId()));
         UpdateTransfers();
         if (failures) MessageBox(Tr(L"ui.storage.restoreError"), Tr(form.title), MB_ICONWARNING);
     } catch (const std::exception&) {

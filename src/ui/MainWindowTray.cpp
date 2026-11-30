@@ -25,12 +25,18 @@ void MainWindow::SetTray(bool visible)
     }
 }
 
+void MainWindow::ActivateInstance()
+{
+    SetTray(false);
+    if (IsIconic() || !IsWindowVisible()) ShowWindow(SW_RESTORE);
+    const HWND popup = ::GetLastActivePopup(m_hWnd);
+    ::SetForegroundWindow(!::IsWindowEnabled(m_hWnd) && ::IsWindowVisible(popup) ? popup : m_hWnd);
+}
+
 LRESULT MainWindow::OnTray(UINT, WPARAM, LPARAM event, BOOL&)
 {
     if (event == WM_LBUTTONUP || event == WM_LBUTTONDBLCLK || event == WM_RBUTTONUP) {
-        SetTray(false);
-        ShowWindow(SW_RESTORE);
-        ::SetForegroundWindow(m_hWnd);
+        ActivateInstance();
     }
     return 0;
 }

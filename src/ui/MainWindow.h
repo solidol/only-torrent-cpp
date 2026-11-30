@@ -21,6 +21,7 @@ public:
     BOOL PreTranslateMessage(MSG* message) override;
     void Show(int showCommand);
     void OpenArgument(const std::wstring& argument);
+    static ULONG_PTR ProfileInstanceId();
     static bool ForwardArgument(const std::wstring& argument);
 
     BEGIN_MSG_MAP(MainWindow)
@@ -83,6 +84,7 @@ private:
     void FilterAndSort(std::vector<TorrentSnapshot>& tasks);
     LRESULT OnCreate(UINT, WPARAM, LPARAM, BOOL& handled);
     void SetTray(bool visible);
+    void ActivateInstance();
     LRESULT OnTray(UINT, WPARAM, LPARAM, BOOL&);
     LRESULT OnDestroyTray(UINT, WPARAM, LPARAM, BOOL&);
     bool trayVisible_{};
