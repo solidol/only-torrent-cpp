@@ -292,7 +292,8 @@ public static class NativeUpdate {
             uint owner;
             GetWindowThreadProcessId(window, out owner);
             if (owner != (uint)processId || GetClass(window) != "OnlyTorrentCppMain") return true;
-            posted = PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+            // WM_CLOSE with the update marker also works with older clients.
+            posted = PostMessage(window, 0x10, new IntPtr(0x4F545550), IntPtr.Zero);
             return false;
         }, IntPtr.Zero);
         return posted;

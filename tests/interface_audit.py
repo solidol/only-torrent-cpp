@@ -210,7 +210,18 @@ def popup(pid, locale, form):
 
 def close(window):
     USER.PostMessageW(window, 0x0010, 0, 0)
+    if window_class(window) == "OnlyTorrentCppMain":
+        prompt = exit_prompt(window)
+        USER.PostMessageW(prompt, 0x111, 6, 0)  # IDYES
     wait_for(lambda: not USER.IsWindowVisible(window), "Window did not close")
+
+
+def exit_prompt(window):
+    pid = w.DWORD()
+    USER.GetWindowThreadProcessId(window, c.byref(pid))
+    titles = {catalog["ui.exit.title"] for catalog in CATALOGS.values()}
+    return wait_for(lambda: next((handle for handle in owned(pid.value) if caption(handle) in titles), None),
+                    "Exit confirmation did not appear")
 
 
 def record(name, action):

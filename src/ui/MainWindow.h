@@ -27,6 +27,7 @@ public:
 
     BEGIN_MSG_MAP(MainWindow)
         MESSAGE_HANDLER(WM_CREATE, OnCreate)
+        MESSAGE_HANDLER(WM_CLOSE, OnClose)
         MESSAGE_HANDLER(WM_SETTINGCHANGE, OnSettingsChanged)
         MESSAGE_HANDLER(WM_SIZE, OnSize)
         MESSAGE_HANDLER(WM_DESTROY, OnDestroyTray)
@@ -85,6 +86,8 @@ private:
     std::vector<int> SelectedTasks() const;
     void RunTaskAction(std::wstring_view command);
     void FilterAndSort(std::vector<TorrentSnapshot>& tasks);
+    bool confirmingClose_{};
+    LRESULT OnClose(UINT, WPARAM, LPARAM, BOOL&);
     LRESULT OnCreate(UINT, WPARAM, LPARAM, BOOL& handled);
     void SetTray(bool visible);
     void ActivateInstance();

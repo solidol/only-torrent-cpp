@@ -316,5 +316,7 @@
   "ui.peers.ip": "IP",
   "ui.peers.country": "Country",
   "ui.peers.unknown": "Unknown",
-  "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com"
+  "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com",
+  "ui.exit.title": "Exit Only Torrent",
+  "ui.exit.confirm": "Close Only Torrent? Active transfers will stop until the client starts again."
 }

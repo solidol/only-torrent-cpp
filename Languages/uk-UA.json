@@ -316,5 +316,7 @@
   "ui.peers.ip": "IP",
   "ui.peers.country": "Країна",
   "ui.peers.unknown": "Невідомо",
-  "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com"
+  "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com",
+  "ui.exit.title": "Вихід з Only Torrent",
+  "ui.exit.confirm": "Закрити Only Torrent? Активні передачі зупиняться до наступного запуску."
 }

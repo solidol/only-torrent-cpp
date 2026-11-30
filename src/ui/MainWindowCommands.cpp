@@ -37,6 +37,24 @@ std::wstring Rate(std::int64_t bytesPerSecond)
 }
 }
 
+LRESULT MainWindow::OnClose(UINT, WPARAM reason, LPARAM, BOOL& handled)
+{
+    // The updater sends this WM_CLOSE parameter after the user approves installation.
+    constexpr WPARAM updaterClose = 0x4F545550;
+    handled = TRUE;
+    if (confirmingClose_) return 0;
+    if (reason == updaterClose) {
+        handled = FALSE;
+        return 0;
+    }
+    confirmingClose_ = true;
+    const auto response = MessageBox(Tr(L"ui.exit.confirm"), Tr(L"ui.exit.title"),
+        MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
+    confirmingClose_ = false;
+    handled = response != IDYES;
+    return 0;
+}
+
 void MainWindow::OpenFileDialog()
 {
     if (storageUnavailable_) {

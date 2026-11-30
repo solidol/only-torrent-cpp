@@ -60,7 +60,7 @@ def main(source):
                     if handle:
                         kernel.CloseHandle(handle)
             if process.poll() is None:
-                USER.PostMessageW(main_window, 0x0010, 0, 0) if "main_window" in locals() else process.kill()
+                close(main_window) if "main_window" in locals() else process.kill()
                 process.wait(timeout=15)
 
 
