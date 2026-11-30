@@ -24,11 +24,11 @@ TRACKER = b"tracker-proxy-test.invalid"
 RESPONSE = b"d8:intervali1800e5:peers0:e"
 
 
-def state_image(pid, listview):
+def state_image(pid, listview, column=0):
     # LVITEMW keeps the image index directly after the text buffer and length.
     # Allocate the full structure space for the receiving common control.
     item = (c.c_byte * 128)()
-    struct.pack_into("<I", item, 0, 2)  # LVIF_IMAGE, row zero
+    struct.pack_into("<Iii", item, 0, 2, 0, column)  # LVIF_IMAGE, row zero
     if not remote_message(pid, listview, 0x104b, 0, item, read=True):
         return -1
     return struct.unpack_from("<i", item, 36)[0]
@@ -117,9 +117,11 @@ def proxy_test(exe, root, socks):
             assert server.announce.wait(25), "Tracker request did not reach the proxy"
             jobs = child(window, "FormMain", "ListViewTorrents")
             assert state_image(process.pid, jobs) == 2
+            wait_for(lambda: state_image(process.pid, jobs, 4) == 11, "Download status image is missing")
             remote_message(process.pid, jobs, 0x102b, 0, ListItem(0, 0, 0, 2, 2))
             command(window, "FormMain", "ToolButtonPause")
-            wait_for(lambda: state_image(process.pid, jobs) == 8, "Pause icon did not replace play")
+            wait_for(lambda: state_image(process.pid, jobs) == 3, "Pause icon did not replace play")
+            wait_for(lambda: state_image(process.pid, jobs, 4) == 3, "Paused status image is missing")
             close(window)
             process.wait(timeout=15)
         finally:

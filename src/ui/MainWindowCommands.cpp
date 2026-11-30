@@ -14,6 +14,23 @@
 #include <string>
 
 namespace {
+enum TransferIcon {
+    errorIcon = 1, playIcon = 2, pauseIcon = 3, queuedIcon = 8, checkingIcon = 9,
+    downloadIcon = 11, completedIcon = 12, seedingIcon = 13
+};
+constexpr int statusColumn = 4;
+
+int StatusIcon(std::wstring_view state)
+{
+    if (state == L"ui.transfer.error") return errorIcon;
+    if (state == L"ui.transfer.paused") return pauseIcon;
+    if (state == L"ui.transfer.queued") return queuedIcon;
+    if (state == L"ui.transfer.checking") return checkingIcon;
+    if (state == L"ui.transfer.completed") return completedIcon;
+    if (state == L"ui.transfer.seeding") return seedingIcon;
+    return downloadIcon;
+}
+
 std::wstring Rate(std::int64_t bytesPerSecond)
 {
     return TrFormat(L"ui.rate", {std::to_wstring(bytesPerSecond / 1024)});
@@ -180,10 +197,13 @@ void MainWindow::UpdateTransfers()
         LVITEMW icon{};
         icon.mask = LVIF_IMAGE;
         icon.iItem = row;
-        icon.iImage = task.running ? 2 : 8;
+        icon.iImage = task.running ? playIcon : pauseIcon;
+        ListView_SetItem(list, &icon);
+        icon.iSubItem = statusColumn;
+        icon.iImage = StatusIcon(task.state);
         ListView_SetItem(list, &icon);
         std::wstring fields[]{L"", task.name, FormatSize(task.size),
-            std::to_wstring(task.progress / 10000) + L"%", Tr(task.state.c_str()), std::to_wstring(task.seeds),
+            std::to_wstring(task.progress / 10000) + L"%", L"", std::to_wstring(task.seeds),
             std::to_wstring(task.peers), Rate(task.downloadRate), Rate(task.uploadRate),
             FormatSize(task.downloaded), FormatSize(task.remaining), FormatSize(task.uploaded)};
         for (int column = 0; column < static_cast<int>(std::size(fields)); ++column) {
