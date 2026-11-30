@@ -1,0 +1,10 @@
+﻿IP Geolocation by DB-IP (https://db-ip.com)
+DB-IP IP to Country Lite, November 2026, CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
+https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz
+SHA-256: e5c8459d638a272ece7f4d7cfa49dce18d91b4f403f6940ba9249bf0db3781fd
+Changes: sorted ranges packed into a binary index.
+
+Flag images: https://github.com/hampusborgos/country-flags (public-domain flags).
+Archive SHA-256: 1780ad98c95d9436620967d4ab3e88919efd0a0deba8e773d2eeb0d4f5c5fd88
+Changes: rendered using @resvg/resvg-js 2.6.2, resized and combined into an image strip.

@@ -267,6 +267,7 @@ void MainWindow::UpdateTransferDetails()
 {
     const int row = ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED);
     UpdateTrackers(TaskAtRow(row));
+    UpdatePeers(TaskAtRow(row));
     const auto headline = layout_.Find(L"LabelProgress");
     const auto legend = layout_.Find(L"LabelBlockLegend");
     const auto info = layout_.Find(L"MemoInfo");

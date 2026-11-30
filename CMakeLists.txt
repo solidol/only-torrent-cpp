@@ -36,6 +36,8 @@ add_executable(otorrent WIN32
     src/ui/MainWindowFiles.cpp
     src/ui/MainWindowTasks.cpp
     src/ui/MainWindowTrackers.cpp
+    src/ui/MainWindowPeers.cpp
+    src/ui/PeerCountries.cpp
     src/ui/FormLayout.cpp
     src/ui/DarkControls.cpp
     src/ui/DarkMenu.cpp
@@ -66,7 +68,9 @@ target_include_directories(otorrent SYSTEM PRIVATE "${WTL_INCLUDE}" "${BASE_PROJ
 target_link_libraries(otorrent PRIVATE otorrent_engine comctl32 comdlg32 uxtheme dwmapi shell32 ole32 winhttp advapi32 crypt32)
 add_custom_command(TARGET otorrent POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/Languages"
-        "$<TARGET_FILE_DIR:otorrent>/Languages" VERBATIM)
+        "$<TARGET_FILE_DIR:otorrent>/Languages"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/resources/peer-countries"
+        "$<TARGET_FILE_DIR:otorrent>/peer-countries" VERBATIM)
 
 function(add_engine_test target source)
     add_executable(${target} EXCLUDE_FROM_ALL ${source})
@@ -89,7 +93,7 @@ add_custom_command(TARGET otupdater POST_BUILD
         "$<TARGET_FILE_DIR:otupdater>/otupdater.ps1")
 install(FILES src/updater/otupdater.ps1 DESTINATION Release CONFIGURATIONS Release)
 install(TARGETS otorrent otupdater RUNTIME DESTINATION Release CONFIGURATIONS Release)
-install(DIRECTORY Languages DESTINATION Release CONFIGURATIONS Release)
+install(DIRECTORY Languages resources/peer-countries DESTINATION Release CONFIGURATIONS Release)
 install(FILES "${LIBTORRENT_SDK}/bin/torrent-rasterbar.dll" ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}
     DESTINATION Release CONFIGURATIONS Release)
 install(FILES "${BASE_PROJECT}/third_party/bin/Win64/licenses/libtorrent-COPYING.txt"

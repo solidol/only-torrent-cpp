@@ -311,5 +311,10 @@
   "ui.proxy.port": "Port:",
   "ui.proxy.user": "Username:",
   "ui.proxy.password": "Password:",
-  "ui.proxy.invalid": "Check the proxy host, port and credentials."
+  "ui.proxy.invalid": "Check the proxy host, port and credentials.",
+  "ui.peers.tab": "Peers",
+  "ui.peers.ip": "IP",
+  "ui.peers.country": "Country",
+  "ui.peers.unknown": "Unknown",
+  "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com"
 }

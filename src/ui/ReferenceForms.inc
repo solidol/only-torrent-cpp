@@ -127,6 +127,10 @@ constexpr Item FormMainListViewFiles[] = {
     {L"form.FormMain.ListViewFiles.item.1", 120},
     {L"form.FormMain.ListViewFiles.item.2", 140},
 };
+constexpr Item FormMainListViewPeers[] = {
+    {L"ui.peers.ip", 260},
+    {L"ui.peers.country", 160},
+};
 constexpr Item FormMainListViewTrackers[] = {
     {L"form.FormMain.ListViewTrackers.item.0", 350},
     {L"form.FormMain.ListViewTrackers.item.1", 165},
@@ -204,6 +208,9 @@ constexpr Node FormMainNodes[] = {
     {Kind::MenuItem, 48, L"MenuItemRemove", L"form.FormMain.MenuItemRemove.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::MenuItem, 48, L"MenuItemRemoveFiles", L"form.FormMain.MenuItemRemoveFiles.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::MenuItem, 48, L"MenuItemFolder", L"form.FormMain.MenuItemFolder.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::TabSheet, 15, L"TabSheetPeers", L"ui.peers.tab", {0, 0, -1, -1}, Align::None, 3, 3, 15, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 55, L"LabelPeerSource", L"ui.peers.source", {0, 0, 350, 22}, Align::Bottom, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::ListView, 55, L"ListViewPeers", L"", {0, 0, 250, 150}, Align::Client, 3, 3, -1, -1, 0, FormMainListViewPeers, 2, L""},
 };
 constexpr Form FormMain{L"form.FormMain.title", 1120, 640, 860, 460, true, FormMainNodes, std::size(FormMainNodes)};
 

@@ -372,7 +372,7 @@ def checks(executable, run, locale):
         for name, control in (("MenuItemToolbar", "ToolBarMain"), ("MenuItemSidebar", "TreeViewSidebar"),
                               ("MenuItemDetails", "PageControlDetails")):
             record(locale + " " + name, lambda: panel_toggle(hwnd, name, control))
-        record(locale + " detail tabs", lambda: tabs(hwnd, "FormMain", "PageControlDetails", 5))
+        record(locale + " detail tabs", lambda: tabs(hwnd, "FormMain", "PageControlDetails", 6))
         record(locale + " preferences pages and language selector", lambda: preferences(process.pid, hwnd, locale))
         for form, menu in (("FormAddLink", "MenuItemAddLink"), ("FormImportTasks", "MenuItemImport"),
                            ("FormAbout", "MenuItemAbout")):

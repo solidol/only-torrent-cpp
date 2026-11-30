@@ -14,6 +14,7 @@
 #include <libtorrent/bdecode.hpp>
 #include <libtorrent/create_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
+#include <libtorrent/peer_info.hpp>
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/alert_types.hpp>
 #include <libtorrent/read_resume_data.hpp>
@@ -574,6 +575,34 @@ std::vector<std::uint8_t> TorrentSession::Pieces(int task)
     for (int i = 0; i < bits.size(); ++i)
         pieces[i] = bits[lt::piece_index_t(i)];
     return pieces;
+}
+
+std::vector<PeerSnapshot> TorrentSession::Peers(int task) const
+{
+    if (!state_ || task < 0 || static_cast<std::size_t>(task) >= state_->entries.size()) return {};
+    std::vector<lt::peer_info> connected;
+    state_->entries[task].handle.get_peer_info(connected);
+    std::vector<PeerSnapshot> result;
+    for (const auto& peer : connected) {
+        if (peer.flags & (lt::peer_info::connecting | lt::peer_info::handshake)) continue;
+        const auto address = peer.ip.address();
+        PeerSnapshot item;
+        item.ip = address.to_string();
+        if (address.is_v4()) {
+            const auto bytes = address.to_v4().to_bytes();
+            std::copy(bytes.begin(), bytes.end(), item.address.begin());
+            item.addressSize = bytes.size();
+        } else {
+            const auto ipv6 = address.to_v6();
+            const auto bytes = ipv6.to_bytes();
+            const auto first = ipv6.is_v4_mapped() ? bytes.begin() + 12 : bytes.begin();
+            std::copy(first, bytes.end(), item.address.begin());
+            item.addressSize = static_cast<std::size_t>(bytes.end() - first);
+        }
+        result.push_back(std::move(item));
+    }
+    std::sort(result.begin(), result.end(), [](const auto& left, const auto& right) { return left.ip < right.ip; });
+    return result;
 }
 
 std::vector<TrackerSnapshot> TorrentSession::Trackers(int task) const

@@ -311,5 +311,10 @@
   "ui.proxy.port": "Порт:",
   "ui.proxy.user": "Користувач:",
   "ui.proxy.password": "Пароль:",
-  "ui.proxy.invalid": "Перевірте адресу, порт та облікові дані проксі."
+  "ui.proxy.invalid": "Перевірте адресу, порт та облікові дані проксі.",
+  "ui.peers.tab": "Піри",
+  "ui.peers.ip": "IP",
+  "ui.peers.country": "Країна",
+  "ui.peers.unknown": "Невідомо",
+  "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com"
 }

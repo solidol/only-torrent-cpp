@@ -12,6 +12,7 @@
 #include "FormLayout.h"
 #include "DarkMenu.h"
 #include "TransferProgress.h"
+#include "PeerCountries.h"
 #include "../engine/TorrentSession.h"
 
 class MainWindow : public WTL::CFrameWindowImpl<MainWindow>, public WTL::CMessageFilter {
@@ -73,6 +74,8 @@ private:
     void UpdateTransferCommands();
     void UpdateTransferDetails();
     void UpdateTrackers(int task);
+    void UpdatePeers(int task);
+    PeerCountries peerCountries_;
     void UpdateFiles(int task);
     void ShowFileCommands(POINT point);
     void MoveSelectedTask(int direction);

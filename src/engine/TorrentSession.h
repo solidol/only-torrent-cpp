@@ -4,6 +4,7 @@
 // +---------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -43,6 +44,12 @@ struct TorrentSnapshot {
     bool completed{}, active{}, downloading{}, running{};
 };
 
+struct PeerSnapshot {
+    std::string ip;
+    std::array<unsigned char, 16> address{};
+    std::size_t addressSize{};
+};
+
 enum class TrackerState { Waiting, Announcing, Responded, Failed, Disabled };
 
 struct TrackerSnapshot {
@@ -78,6 +85,7 @@ public:
     bool HasTorrent(std::string_view hash) const;
     std::vector<TorrentSnapshot> Snapshot();
     std::vector<std::uint8_t> Pieces(int task);
+    std::vector<PeerSnapshot> Peers(int task) const;
     std::vector<TrackerSnapshot> Trackers(int task) const;
 
 private:

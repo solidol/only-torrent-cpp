@@ -218,7 +218,7 @@ void FormLayout::PopulateControl(int index)
         SendMessageW(control, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(Tr(node.hint)));
     if (node.kind == Kind::ListView) {
         DWORD style = LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
-        if (node.name == L"ListViewTorrents") style |= LVS_EX_SUBITEMIMAGES;
+        if (node.name == L"ListViewTorrents" || node.name == L"ListViewPeers") style |= LVS_EX_SUBITEMIMAGES;
         if (node.name == L"ListViewFiles" && &form_ == &ReferenceForm(ReferenceWindow::AddTorrent))
             style |= LVS_EX_CHECKBOXES;
         ListView_SetExtendedListViewStyle(control, style);
