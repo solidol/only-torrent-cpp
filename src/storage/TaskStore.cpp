@@ -201,6 +201,16 @@ void TaskStore::Remove(const StoredTask& task) const
     }
 }
 
+std::vector<char> TaskStore::ReadDht() const
+{
+    return Read(profile_ / L"dht.state");
+}
+
+void TaskStore::SaveDht(const std::vector<char>& bytes) const
+{
+    Write(profile_ / L"dht.state", {bytes.data(), bytes.size()}, false);
+}
+
 int TaskStore::AllocateId()
 {
     if (lastId_ == (std::numeric_limits<int>::max)()) throw std::runtime_error("Task IDs exhausted");

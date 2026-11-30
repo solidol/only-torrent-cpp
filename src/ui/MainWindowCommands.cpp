@@ -177,8 +177,12 @@ void MainWindow::UpdateTransfers()
             item.pszText = const_cast<wchar_t*>(L"");
             if (ListView_InsertItem(list, &item) < 0) break;
         }
-        const auto queue = task.queuePosition >= 0 ? std::to_wstring(task.queuePosition + 1) : std::wstring{};
-        std::wstring fields[]{queue, task.name, FormatSize(task.size),
+        LVITEMW icon{};
+        icon.mask = LVIF_IMAGE;
+        icon.iItem = row;
+        icon.iImage = task.running ? 2 : 8;
+        ListView_SetItem(list, &icon);
+        std::wstring fields[]{L"", task.name, FormatSize(task.size),
             std::to_wstring(task.progress / 10000) + L"%", Tr(task.state.c_str()), std::to_wstring(task.seeds),
             std::to_wstring(task.peers), Rate(task.downloadRate), Rate(task.uploadRate),
             FormatSize(task.downloaded), FormatSize(task.remaining), FormatSize(task.uploaded)};

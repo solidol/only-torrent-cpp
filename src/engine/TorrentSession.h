@@ -13,6 +13,14 @@
 
 class TorrentSource;
 
+enum class ProxyType { None, Socks5, Http };
+
+struct ProxySettings {
+    ProxyType type{};
+    std::string host, username, password;
+    int port{1080};
+};
+
 struct TransferLimits {
     static constexpr int maxRateKiB = 1048576;
     static constexpr int maxTasks = 10000;
@@ -21,6 +29,9 @@ struct TransferLimits {
     int tasks{5};
     int port{6881};
     bool dht{true};
+    int downloads{5};
+    ProxySettings proxy;
+    std::string bootstrap{"dht.libtorrent.org:25401"};
 };
 
 struct TorrentSnapshot {
@@ -29,7 +40,7 @@ struct TorrentSnapshot {
     int progress{}, seeds{}, peers{}, downloadRate{}, uploadRate{};
     int queuePosition{-1};
     int taskIndex{-1};
-    bool completed{}, active{}, downloading{};
+    bool completed{}, active{}, downloading{}, running{};
 };
 
 enum class TrackerState { Waiting, Announcing, Responded, Failed, Disabled };

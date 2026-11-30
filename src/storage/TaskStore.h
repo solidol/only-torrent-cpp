@@ -25,6 +25,8 @@ public:
     TaskStore& operator=(const TaskStore&) = delete;
     std::vector<StoredTask> Load(int& failed);
     int AllocateId();
+    std::vector<char> ReadDht() const;
+    void SaveDht(const std::vector<char>& bytes) const;
     std::filesystem::path Source(const StoredTask& task) const;
     void SetMetadataDirectory(const std::filesystem::path& folder);
     void SaveSource(const StoredTask& task, const std::vector<char>& bytes) const;

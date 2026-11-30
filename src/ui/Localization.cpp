@@ -5,9 +5,11 @@
 #include "Localization.h"
 #include "../engine/TorrentSession.h"
 #include <windows.h>
+#include <wincrypt.h>
 #include <shlobj.h>
 #include <boost/json.hpp>
 #include <filesystem>
+#include <algorithm>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -26,6 +28,42 @@ std::wstring ToWide(std::string_view text)
     std::wstring result(count, L'\0');
     if (count) MultiByteToWideChar(CP_UTF8, 0, text.data(), size, result.data(), count);
     return result;
+}
+
+std::string ProtectPassword(std::string_view password)
+{
+    if (password.empty()) return {};
+    DATA_BLOB input{static_cast<DWORD>(password.size()),
+        reinterpret_cast<BYTE*>(const_cast<char*>(password.data()))}, output{};
+    if (!CryptProtectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output))
+        return {};
+    DWORD count{};
+    const DWORD flags = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
+    CryptBinaryToStringA(output.pbData, output.cbData, flags, nullptr, &count);
+    std::string text(count, '\0');
+    const bool converted = count && CryptBinaryToStringA(output.pbData, output.cbData, flags, text.data(), &count);
+    LocalFree(output.pbData);
+    if (!converted) return {};
+    text.resize(count);
+    return text;
+}
+
+bool ReadPassword(const std::string& encoded, std::string& password)
+{
+    if (encoded.empty()) return true;
+    DWORD size{};
+    if (!CryptStringToBinaryA(encoded.c_str(), 0, CRYPT_STRING_BASE64, nullptr, &size, nullptr, nullptr))
+        return false;
+    std::vector<BYTE> bytes(size);
+    if (!CryptStringToBinaryA(encoded.c_str(), 0, CRYPT_STRING_BASE64, bytes.data(), &size, nullptr, nullptr))
+        return false;
+    DATA_BLOB input{size, bytes.data()}, output{};
+    if (!CryptUnprotectData(&input, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &output))
+        return false;
+    password.assign(reinterpret_cast<const char*>(output.pbData), output.cbData);
+    SecureZeroMemory(output.pbData, output.cbData);
+    LocalFree(output.pbData);
+    return true;
 }
 
 json::object ReadObject(const fs::path& path)
@@ -98,10 +136,21 @@ TransferLimits LoadTransferLimits()
         const auto parsed = value->as_int64();
         return parsed >= minimum && parsed <= maximum ? static_cast<int>(parsed) : fallback;
     };
+    const auto valueText = [&](const char* key) {
+        const auto value = settings.if_contains(key);
+        return value && value->is_string() ? std::string(value->as_string().data(), value->as_string().size()) :
+            std::string{};
+    };
+    const int active = number("activeTaskLimit", 5, 1, TransferLimits::maxTasks);
+    ProxySettings proxy{static_cast<ProxyType>(number("proxyType", 0, 0, 2)),
+        valueText("proxyHost"), valueText("proxyUsername"), {}, number("proxyPort", 1080, 1, 65535)};
+    // Leave the proxy selected on a different Windows account. Never silently go direct.
+    ReadPassword(valueText("proxyPassword"), proxy.password);
     return {number("downloadLimitKiB", 0, 0, TransferLimits::maxRateKiB),
         number("uploadLimitKiB", 0, 0, TransferLimits::maxRateKiB),
-        number("activeTaskLimit", 5, 1, TransferLimits::maxTasks),
-        number("listenPort", 6881, 1, 65535), number("enableDht", 1, 0, 1) != 0};
+        active, number("listenPort", 6881, 1, 65535), number("enableDht", 1, 0, 1) != 0,
+        std::min(active, number("activeDownloadLimit", active, 1, TransferLimits::maxTasks)), std::move(proxy),
+        settings.if_contains("dhtBootstrapNodes") ? valueText("dhtBootstrapNodes") : TransferLimits{}.bootstrap};
 }
 
 FolderPreferences LoadFolderPreferences()
@@ -131,6 +180,15 @@ bool SavePreferences(std::string_view locale, TransferLimits limits, const Folde
     settings["downloadLimitKiB"] = limits.downloadKiB;
     settings["uploadLimitKiB"] = limits.uploadKiB;
     settings["activeTaskLimit"] = limits.tasks;
+    settings["activeDownloadLimit"] = limits.downloads;
+    const auto& proxy = limits.proxy;
+    const auto protectedPassword = ProtectPassword(proxy.password);
+    if (!proxy.password.empty() && protectedPassword.empty()) return false;
+    settings["proxyType"] = static_cast<int>(proxy.type);
+    settings["proxyHost"] = proxy.host;
+    settings["proxyPort"] = proxy.port;
+    settings["proxyUsername"] = proxy.username;
+    settings["proxyPassword"] = protectedPassword;
     settings["listenPort"] = limits.port;
     settings["enableDht"] = limits.dht ? 1 : 0;
     const auto savePath = [&](const char* key, const fs::path& path) {

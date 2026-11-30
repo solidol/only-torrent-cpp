@@ -154,6 +154,18 @@ void Check(HWND control, bool checked)
     SendMessageW(control, BM_SETCHECK, checked ? BST_CHECKED : BST_UNCHECKED, 0);
 }
 
+std::string ProxyText(HWND edit)
+{
+    return std::filesystem::path(ControlText(edit)).u8string();
+}
+
+void UpdateProxyControls(FormLayout& layout)
+{
+    const auto type = SendMessageW(layout.Find(L"ComboBoxProxyType"), CB_GETCURSEL, 0, 0);
+    for (const auto name : {L"EditProxyHost", L"EditProxyPort", L"EditProxyUser", L"EditProxyPassword"})
+        EnableWindow(layout.Find(name), type > 0);
+}
+
 void BrowseForFolder(HWND dialog, HWND edit)
 {
     Microsoft::WRL::ComPtr<IFileOpenDialog> picker;
@@ -224,6 +236,16 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
             SetWindowTextW(layout.Find(L"EditDownload"), std::to_wstring(limits.downloadKiB).c_str());
             SetWindowTextW(layout.Find(L"EditUpload"), std::to_wstring(limits.uploadKiB).c_str());
             SetWindowTextW(layout.Find(L"EditConnections"), std::to_wstring(limits.tasks).c_str());
+            SetWindowTextW(layout.Find(L"EditActiveDownloads"), std::to_wstring(limits.downloads).c_str());
+            const auto& proxy = limits.proxy;
+            SendMessageW(layout.Find(L"ComboBoxProxyType"), CB_SETCURSEL, static_cast<int>(proxy.type), 0);
+            SetWindowTextW(layout.Find(L"EditProxyHost"), std::filesystem::u8path(proxy.host).c_str());
+            SetWindowTextW(layout.Find(L"EditProxyPort"), std::to_wstring(proxy.port).c_str());
+            SetWindowTextW(layout.Find(L"EditProxyUser"), std::filesystem::u8path(proxy.username).c_str());
+            SetWindowTextW(layout.Find(L"EditProxyPassword"), std::filesystem::u8path(proxy.password).c_str());
+            for (const auto field : {L"EditProxyHost", L"EditProxyUser", L"EditProxyPassword"})
+                SendMessageW(layout.Find(field), EM_SETLIMITTEXT, 255, 0);
+            UpdateProxyControls(layout);
         }
         if (state.session) state.importer = std::make_unique<TaskImportDialog>(dialog, layout, *state.session);
         if (state.torrentName) {
@@ -298,6 +320,10 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         if (state->filePicker && node && state->filePicker->Command(node->name, HIWORD(wParam)))
             return TRUE;
         if (state->preferences && node) {
+            if (node->name == L"ComboBoxProxyType" && HIWORD(wParam) == CBN_SELCHANGE) {
+                UpdateProxyControls(*layout);
+                return TRUE;
+            }
             const auto edit = node->name == L"ButtonBrowse" ? L"EditFolder" :
                 node->name == L"ButtonBrowseWatch" ? L"EditWatchFolder" :
                 node->name == L"ButtonBrowseTorrents" ? L"EditTorrentFolder" : nullptr;
@@ -316,15 +342,36 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
         const auto language = layout->Find(L"ComboBoxLanguage");
         if (state->preferences && (id == IDOK ||
             (node && (node->name == L"ButtonOk" || node->name == L"ButtonApply")))) {
-            const TransferLimits limits{
+            TransferLimits limits{
                 ReadLimit(layout->Find(L"EditDownload"), 0, TransferLimits::maxRateKiB),
                 ReadLimit(layout->Find(L"EditUpload"), 0, TransferLimits::maxRateKiB),
                 ReadLimit(layout->Find(L"EditConnections"), 1, TransferLimits::maxTasks),
-                ReadLimit(layout->Find(L"EditPort"), 1, 65535), Checked(layout->Find(L"CheckBoxDHT"))
+                ReadLimit(layout->Find(L"EditPort"), 1, 65535), Checked(layout->Find(L"CheckBoxDHT")),
+                ReadLimit(layout->Find(L"EditActiveDownloads"), 1, TransferLimits::maxTasks), {},
+                LoadTransferLimits().bootstrap
             };
             if (limits.downloadKiB < 0 || limits.uploadKiB < 0 || limits.tasks < 0 || limits.port < 0) {
                 MessageBoxW(dialog, Tr(L"ui.limits.invalid"), Tr(L"form.FormMain.title"), MB_ICONWARNING);
                 return TRUE;
+            }
+            if (limits.downloads < 1 || limits.downloads > limits.tasks) {
+                MessageBoxW(dialog, Tr(L"ui.queue.invalid"), Tr(L"form.FormMain.title"), MB_ICONWARNING);
+                return TRUE;
+            }
+            const auto type = SendMessageW(layout->Find(L"ComboBoxProxyType"), CB_GETCURSEL, 0, 0);
+            if (type > 0) {
+                auto& proxy = limits.proxy;
+                proxy.type = static_cast<ProxyType>(type);
+                proxy.host = ProxyText(layout->Find(L"EditProxyHost"));
+                proxy.port = ReadLimit(layout->Find(L"EditProxyPort"), 1, 65535);
+                proxy.username = ProxyText(layout->Find(L"EditProxyUser"));
+                proxy.password = ProxyText(layout->Find(L"EditProxyPassword"));
+                if (proxy.host.empty() || proxy.host.find_first_of(" /\\@\t\r\n") != std::string::npos ||
+                    proxy.port < 1 || (proxy.username.empty() && !proxy.password.empty()) ||
+                    (proxy.type == ProxyType::Socks5 && (proxy.username.size() > 255 || proxy.password.size() > 255))) {
+                    MessageBoxW(dialog, Tr(L"ui.proxy.invalid"), Tr(L"form.FormMain.title"), MB_ICONWARNING);
+                    return TRUE;
+                }
             }
             const auto selection = SendMessageW(language, CB_GETCURSEL, 0, 0);
             const std::string_view locale = selection == 1 ? "en-US" : "uk-UA";

@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <libtorrent/announce_entry.hpp>
 #include <libtorrent/bencode.hpp>
+#include <libtorrent/bdecode.hpp>
 #include <libtorrent/create_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
 #include <libtorrent/add_torrent_params.hpp>
@@ -55,7 +56,7 @@ std::vector<lt::download_priority_t> Priorities(const DownloadPlan& plan)
 }
 
 namespace {
-lt::settings_pack SessionLimits(TransferLimits limits)
+lt::settings_pack SessionLimits(const TransferLimits& limits)
 {
     lt::settings_pack settings;
     settings.set_int(lt::settings_pack::download_rate_limit, limits.downloadKiB * 1024);
@@ -63,18 +64,63 @@ lt::settings_pack SessionLimits(TransferLimits limits)
     settings.set_int(lt::settings_pack::alert_mask, static_cast<int>(
         lt::alert_category::error | lt::alert_category::status | lt::alert_category::storage));
     settings.set_int(lt::settings_pack::active_limit, limits.tasks);
-    settings.set_int(lt::settings_pack::active_downloads, limits.tasks);
+    settings.set_int(lt::settings_pack::active_downloads, std::min(limits.downloads, limits.tasks));
     settings.set_int(lt::settings_pack::active_seeds, limits.tasks);
     settings.set_bool(lt::settings_pack::dont_count_slow_torrents, false);
-    settings.set_bool(lt::settings_pack::enable_dht, limits.dht);
+
     const auto port = std::to_string(limits.port);
     settings.set_str(lt::settings_pack::listen_interfaces, "0.0.0.0:" + port + ",[::]:" + port);
+    // Resolve tracker and peer names at the proxy whenever it is configured.
+    const auto& proxy = limits.proxy;
+    using Pack = lt::settings_pack;
+    const bool authenticated = !proxy.username.empty();
+    const auto type = proxy.type == ProxyType::Socks5 ? (authenticated ? Pack::socks5_pw : Pack::socks5) :
+        proxy.type == ProxyType::Http ? (authenticated ? Pack::http_pw : Pack::http) : Pack::none;
+    const bool direct = proxy.type == ProxyType::None;
+    settings.set_bool(Pack::enable_dht, limits.dht && proxy.type != ProxyType::Http);
+    settings.set_str(Pack::dht_bootstrap_nodes, direct ? limits.bootstrap : "");
+    settings.set_bool(Pack::enable_lsd, direct);
+    settings.set_bool(Pack::enable_upnp, direct);
+    settings.set_bool(Pack::enable_natpmp, direct);
+    settings.set_bool(Pack::enable_incoming_tcp, direct);
+    settings.set_bool(Pack::enable_incoming_utp, direct);
+    settings.set_bool(Pack::enable_outgoing_utp, proxy.type != ProxyType::Http);
+    settings.set_int(Pack::proxy_type, type);
+    settings.set_int(Pack::proxy_port, proxy.port);
+    settings.set_str(Pack::proxy_hostname, proxy.host);
+    settings.set_str(Pack::proxy_username, proxy.username);
+    settings.set_str(Pack::proxy_password, proxy.password);
+    settings.set_bool(Pack::proxy_hostnames, true);
+    settings.set_bool(Pack::proxy_peer_connections, true);
+    settings.set_bool(Pack::proxy_tracker_connections, true);
     return settings;
+}
+
+lt::dht::dht_state DecodeDht(const std::vector<char>& bytes)
+{
+    if (bytes.empty()) return {};
+    lt::error_code error;
+    const auto decoded = lt::bdecode(bytes, error);
+    if (error || decoded.type() != lt::bdecode_node::dict_t) return {};
+    return lt::read_session_params(decoded, lt::session::save_dht_state).dht_state;
+}
+
+bool HasDhtNodes(const lt::dht::dht_state& state)
+{
+    return !state.nodes.empty() || !state.nodes6.empty();
+}
+
+lt::session_params SessionParameters(const TransferLimits& limits, const TaskStore* store)
+{
+    lt::session_params params(SessionLimits(limits));
+    if (store) params.dht_state = DecodeDht(store->ReadDht());
+    return params;
 }
 }
 
 struct TorrentSession::State {
-    explicit State(TransferLimits limits) : session(SessionLimits(limits)) {}
+    explicit State(const TransferLimits& limits, std::unique_ptr<TaskStore> taskStore = {})
+        : store(std::move(taskStore)), session(SessionParameters(limits, store.get())) {}
     struct Entry {
         lt::torrent_handle handle;
         StoredTask task;
@@ -96,6 +142,7 @@ struct TorrentSession::State {
     void PollAlerts();
     std::vector<std::wstring> events;
     void Checkpoint(bool closing);
+    void SaveDht();
 };
 
 TorrentSession::TorrentSession() = default;
@@ -133,7 +180,8 @@ void TorrentSession::CancelMagnet()
 
 void TorrentSession::SetLimits(TransferLimits limits)
 {
-    limits_ = limits;
+    if (state_ && limits_.dht && (!limits.dht || limits.proxy.type == ProxyType::Http)) state_->SaveDht();
+    limits_ = std::move(limits);
     if (state_) state_->session.apply_settings(SessionLimits(limits_));
 }
 TorrentSession::~TorrentSession()
@@ -207,8 +255,7 @@ void TorrentSession::SetMetadataDirectory(const std::filesystem::path& folder)
 int TorrentSession::Restore(const std::filesystem::path& profile)
 {
     if (profile.empty() || state_) return 0;
-    auto state = std::make_unique<State>(limits_);
-    state->store = std::make_unique<TaskStore>(profile);
+    auto state = std::make_unique<State>(limits_, std::make_unique<TaskStore>(profile));
     int failures = 0;
     for (auto& task : state->store->Load(failures)) {
         try {
@@ -405,8 +452,25 @@ void TorrentSession::State::PollAlerts()
     }
 }
 
+void TorrentSession::State::SaveDht()
+{
+    if (!store || !session.is_dht_running()) return;
+    try {
+        lt::entry data;
+        session.save_state(data, lt::session::save_dht_state);
+        std::vector<char> bytes;
+        lt::bencode(std::back_inserter(bytes), data);
+        // A short or offline run may not discover any nodes. Preserve useful older endpoints.
+        if (!HasDhtNodes(DecodeDht(bytes)) && HasDhtNodes(DecodeDht(store->ReadDht()))) return;
+        store->SaveDht(bytes);
+    } catch (const std::exception&) {
+        storageProblem = true;
+    }
+}
+
 void TorrentSession::State::Checkpoint(bool closing)
 {
+    SaveDht();
     nextSave = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     for (auto& entry : entries) {
         if (entry.resumePending || (!closing && !entry.handle.need_save_resume_data())) continue;
@@ -495,7 +559,7 @@ std::vector<TorrentSnapshot> TorrentSession::Snapshot()
             status.num_peers, status.download_payload_rate, status.upload_payload_rate,
             static_cast<int>(status.queue_position), static_cast<int>(snapshots.size()),
             status.is_finished, status.download_payload_rate > 0 || status.upload_payload_rate > 0,
-            status.state == lt::torrent_status::downloading && !(status.flags & lt::torrent_flags::paused)
+            status.state == lt::torrent_status::downloading && !(status.flags & lt::torrent_flags::paused), entry.task.running
         });
     }
     return snapshots;

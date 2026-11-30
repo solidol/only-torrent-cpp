@@ -167,6 +167,7 @@ HWND FormLayout::CreateControl(int index, HWND parent)
         if (node.flags & ReadOnly) style |= ES_READONLY;
         if (node.flags & VerticalScroll) style |= WS_VSCROLL;
         if (node.flags & Numbers) style |= ES_NUMBER;
+        if (node.name == L"EditProxyPassword") style |= ES_PASSWORD;
         if (!(node.flags & Borderless)) exStyle = WS_EX_CLIENTEDGE;
         break;
     case Kind::ComboBox:
@@ -175,7 +176,7 @@ HWND FormLayout::CreateControl(int index, HWND parent)
         break;
     case Kind::ListView:
         type = WC_LISTVIEWW;
-        style |= LVS_REPORT | LVS_SHOWSELALWAYS | WS_TABSTOP;
+        style |= LVS_REPORT | LVS_SHOWSELALWAYS | WS_TABSTOP | LVS_SHAREIMAGELISTS;
         if (!(node.flags & MultiSelect)) style |= LVS_SINGLESEL;
         exStyle = WS_EX_CLIENTEDGE;
         break;
@@ -491,6 +492,7 @@ void FormLayout::LoadIcons()
     SendMessageW(Find(L"ToolBarMain"), TB_SETIMAGELIST, 0, reinterpret_cast<LPARAM>(icons_));
     SendMessageW(Find(L"ToolBarMain"), TB_SETBUTTONSIZE, 0, MAKELPARAM(Scale(34), Scale(30)));
     TreeView_SetImageList(Find(L"TreeViewSidebar"), icons_, TVSIL_NORMAL);
+    ListView_SetImageList(Find(L"ListViewTorrents"), icons_, LVSIL_SMALL);
     TabCtrl_SetImageList(Find(L"PageControlDetails"), icons_);
     if (previous) ImageList_Destroy(previous);
 }

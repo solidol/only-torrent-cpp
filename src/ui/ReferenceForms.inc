@@ -211,6 +211,11 @@ constexpr Item FormPreferencesComboBoxLanguage[] = {
     {L"form.FormPreferences.ComboBoxLanguage.item.0", 0},
     {L"form.FormPreferences.ComboBoxLanguage.item.1", 0},
 };
+constexpr Item ProxyTypes[] = {
+    {L"ui.proxy.none", 0},
+    {L"ui.proxy.socks5", 0},
+    {L"ui.proxy.http", 0},
+};
 constexpr Node FormPreferencesNodes[] = {
     {Kind::Panel, -1, L"PanelFooter", L"", {0, 0, -1, 46}, Align::Bottom, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Button, 0, L"ButtonOk", L"form.FormPreferences.ButtonOk.text", {390, 9, 90, 28}, Align::None, 3, 19, -1, -1, 0, nullptr, 0, L""},
@@ -250,16 +255,16 @@ constexpr Node FormPreferencesNodes[] = {
     {Kind::CheckBox, 32, L"CheckBoxDHT", L"form.FormPreferences.CheckBoxDHT.text", {16, 180, 460, 21}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L"form.FormPreferences.CheckBoxDHT.hint"},
     {Kind::Label, 32, L"LabelPortNote", L"form.FormPreferences.LabelPortNote.text", {16, 82, 460, 76}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::TabSheet, 5, L"TabSheetBandwidth", L"form.FormPreferences.TabSheetBandwidth.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
-    {Kind::GroupBox, 37, L"GroupBoxLimits", L"form.FormPreferences.GroupBoxLimits.text", {12, 12, 496, 230}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::GroupBox, 37, L"GroupBoxLimits", L"form.FormPreferences.GroupBoxLimits.text", {12, 12, 496, 275}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Label, 38, L"LabelDownload", L"form.FormPreferences.LabelDownload.text", {16, 36, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Label, 38, L"LabelUpload", L"form.FormPreferences.LabelUpload.text", {16, 76, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Label, 38, L"LabelConnections", L"form.FormPreferences.LabelConnections.text", {16, 116, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Edit, 38, L"EditDownload", L"", {260, 32, 120, 23}, Align::None, 3, 4099, -1, -1, 0, nullptr, 0, L""},
     {Kind::Edit, 38, L"EditUpload", L"", {260, 72, 120, 23}, Align::None, 3, 4099, -1, -1, 0, nullptr, 0, L""},
     {Kind::Edit, 38, L"EditConnections", L"", {260, 112, 120, 23}, Align::None, 3, 4099, -1, -1, 0, nullptr, 0, L""},
-    {Kind::Label, 38, L"LabelLimitsNote", L"form.FormPreferences.LabelLimitsNote.text", {16, 160, 460, 52}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 38, L"LabelLimitsNote", L"form.FormPreferences.LabelLimitsNote.text", {16, 206, 460, 55}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::TabSheet, 5, L"TabSheetFuture", L"form.FormPreferences.TabSheetFuture.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
-    {Kind::Label, 46, L"LabelFutureNote", L"form.FormPreferences.LabelFutureNote.text", {20, 24, 470, 240}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 46, L"LabelFutureNote", L"form.FormPreferences.LabelFutureNote.text", {16, 213, 485, 120}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::TabSheet, 5, L"TabSheetAssociations", L"form.FormPreferences.TabSheetAssociations.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::GroupBox, 48, L"GroupBoxAssociations", L"form.FormPreferences.GroupBoxAssociations.text", {12, 12, 496, 350}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 49, L"CheckBoxAssociateTorrent", L"form.FormPreferences.CheckBoxAssociateTorrent.text", {16, 28, 460, 25}, Align::None, 3, 11, -1, -1, 0, nullptr, 0, L""},
@@ -267,6 +272,18 @@ constexpr Node FormPreferencesNodes[] = {
     {Kind::Button, 49, L"ButtonRegisterAssociations", L"form.FormPreferences.ButtonRegisterAssociations.text", {16, 104, 460, 32}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Button, 49, L"ButtonDefaultApps", L"form.FormPreferences.ButtonDefaultApps.text", {16, 148, 460, 32}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Label, 49, L"LabelAssociationsNote", L"form.FormPreferences.LabelAssociationsNote.text", {16, 200, 460, 130}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 38, L"LabelActiveDownloads", L"ui.queue.downloads", {16, 156, 235, 23}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Edit, 38, L"EditActiveDownloads", L"", {260, 152, 120, 23}, Align::None, 3, 4099, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 46, L"LabelProxyType", L"ui.proxy.type", {16, 17, 140, 23}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::ComboBox, 46, L"ComboBoxProxyType", L"", {160, 14, 310, 24}, Align::None, 3, 131, -1, -1, 0, ProxyTypes, 3, L""},
+    {Kind::Label, 46, L"LabelProxyHost", L"ui.proxy.host", {16, 54, 140, 23}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Edit, 46, L"EditProxyHost", L"", {160, 51, 310, 24}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 46, L"LabelProxyPort", L"ui.proxy.port", {16, 91, 140, 23}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Edit, 46, L"EditProxyPort", L"", {160, 88, 310, 24}, Align::None, 3, 4099, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 46, L"LabelProxyUser", L"ui.proxy.user", {16, 128, 140, 23}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Edit, 46, L"EditProxyUser", L"", {160, 125, 310, 24}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 46, L"LabelProxyPassword", L"ui.proxy.password", {16, 165, 140, 23}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Edit, 46, L"EditProxyPassword", L"", {160, 162, 310, 24}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
 };
 constexpr Form FormPreferences{L"form.FormPreferences.title", 700, 450, 0, 0, false, FormPreferencesNodes, std::size(FormPreferencesNodes)};
 
