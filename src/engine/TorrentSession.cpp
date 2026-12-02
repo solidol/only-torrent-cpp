@@ -527,7 +527,19 @@ void TorrentSession::Recheck(int task)
 
 std::filesystem::path TorrentSession::Folder(int task) const
 {
-    return state_->entries.at(task).task.folder;
+    const auto& folder = state_->entries.at(task).task.folder;
+    const auto files = Files(task);
+    if (files.empty()) return folder;
+    const auto firstParent = std::filesystem::path(files.front().name).parent_path();
+    if (files.size() == 1) return folder / firstParent;
+    if (firstParent.empty()) return folder;
+
+    const auto root = *firstParent.begin();
+    for (const auto& file : files) {
+        const auto parent = std::filesystem::path(file.name).parent_path();
+        if (parent.empty() || *parent.begin() != root) return folder;
+    }
+    return folder / root;
 }
 
 bool TorrentSession::TakeDeleteError()

@@ -85,6 +85,7 @@ private:
     int TaskAtRow(int row) const;
     std::vector<int> SelectedTasks() const;
     void RunTaskAction(std::wstring_view command);
+    void OpenTaskFolder(int task);
     void FilterAndSort(std::vector<TorrentSnapshot>& tasks);
     bool confirmingClose_{};
     LRESULT OnClose(UINT, WPARAM, LPARAM, BOOL&);

@@ -83,19 +83,30 @@ void MainWindow::FilterAndSort(std::vector<TorrentSnapshot>& tasks)
     }
 }
 
+void MainWindow::OpenTaskFolder(int task)
+{
+    if (task < 0) return;
+    try {
+        const auto folder = transfers_.Folder(task);
+        if (std::filesystem::is_directory(folder) &&
+            reinterpret_cast<INT_PTR>(ShellExecuteW(m_hWnd, L"open", folder.c_str(), nullptr,
+                nullptr, SW_SHOWNORMAL)) > 32) return;
+    } catch (const std::exception&) {
+        // Path resolution and Explorer launch use the same localized failure message.
+    }
+    MessageBox(Tr(L"ui.task.folderError"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+}
+
 void MainWindow::RunTaskAction(std::wstring_view command)
 {
     auto tasks = SelectedTasks();
     if (tasks.empty()) return;
+    if (command == L"MenuItemFolder") {
+        OpenTaskFolder(tasks.front());
+        return;
+    }
     const auto title = Tr(L"form.FormMain.title");
     try {
-        if (command == L"MenuItemFolder") {
-            const auto folder = transfers_.Folder(tasks.front());
-            if (reinterpret_cast<INT_PTR>(ShellExecuteW(m_hWnd, L"open", folder.c_str(), nullptr,
-                    nullptr, SW_SHOWNORMAL)) <= 32)
-                MessageBox(Tr(L"ui.task.folderError"), title, MB_ICONERROR);
-            return;
-        }
         if (command == L"MenuItemRecheck") {
             for (int task : tasks) transfers_.Recheck(task);
         } else {

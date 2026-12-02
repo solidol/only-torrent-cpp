@@ -122,6 +122,13 @@ LRESULT MainWindow::OnNotify(UINT, WPARAM, LPARAM lParam, BOOL& handled)
 {
     const auto& notification = *reinterpret_cast<const NMHDR*>(lParam);
     if (notification.hwndFrom == layout_.Find(L"ListViewTorrents")) {
+        if (notification.code == NM_DBLCLK) {
+            LVHITTESTINFO hit{};
+            hit.pt = reinterpret_cast<const NMITEMACTIVATE*>(lParam)->ptAction;
+            OpenTaskFolder(TaskAtRow(ListView_SubItemHitTest(notification.hwndFrom, &hit)));
+            handled = TRUE;
+            return 0;
+        }
         if (notification.code == NM_CUSTOMDRAW) {
             handled = TRUE;
             return DrawTransferList(*reinterpret_cast<NMLVCUSTOMDRAW*>(lParam));
