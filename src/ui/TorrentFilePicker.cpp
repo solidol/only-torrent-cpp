@@ -34,21 +34,7 @@ TorrentFilePicker::TorrentFilePicker(FormLayout& layout, const std::vector<Downl
     : priorities_(files.size(), 4), layout_(layout), files_(files), selected_(files.size(), true)
 {
     BuildTree();
-    const auto order = layout_.Find(L"ListViewOrder");
-    for (int row = 0; row < static_cast<int>(files_.size()); ++row) {
-        const auto& file = files_[row];
-        groups_.push_back(FileGroup(file.name));
-        auto number = std::to_wstring(row + 1);
-        auto size = FormatSize(file.size);
-        LVITEMW item{};
-        item.mask = LVIF_TEXT;
-        item.iItem = row;
-        item.pszText = number.data();
-        if (ListView_InsertItem(order, &item) >= 0) {
-            ListView_SetItemText(order, row, 1, const_cast<wchar_t*>(file.name.c_str()));
-            ListView_SetItemText(order, row, 2, size.data());
-        }
-    }
+    for (const auto& file : files_) groups_.push_back(FileGroup(file.name));
     for (const auto* name : groupNames)
         SendMessageW(layout_.Find(name), BM_SETSTYLE, BS_AUTO3STATE, FALSE);
     SendMessageW(layout_.Find(L"CheckBoxAll"), BM_SETSTYLE, BS_AUTO3STATE, FALSE);
@@ -60,10 +46,10 @@ bool TorrentFilePicker::Command(std::wstring_view name, WORD notification)
     if (name == L"ComboFilePriority" && notification == CBN_SELCHANGE) {
         const auto combo = layout_.Find(L"ComboFilePriority");
         const auto choice = SendMessageW(combo, CB_GETCURSEL, 0, 0);
-        const auto row = ListView_GetNextItem(layout_.Find(L"ListViewOrder"), -1, LVNI_SELECTED);
+        const auto* node = SelectedNode();
         constexpr int levels[]{1, 2, 4, 6, 7};
-        if (row >= 0 && choice >= 0 && choice < 5) {
-            priorities_[row] = levels[choice];
+        if (node && choice >= 0 && choice < 5) {
+            for (const auto row : node->files) priorities_[row] = levels[choice];
             Summarize();
         }
         return true;
@@ -128,7 +114,7 @@ bool TorrentFilePicker::InsertNode(std::size_t index, HTREEITEM parent, const st
     if (!query.empty() && std::none_of(node.files.begin(), node.files.end(), [&](std::size_t row) {
             return Lower(files_[row].name).find(query) != std::wstring::npos;
         })) return false;
-    auto label = node.name + L"  (" + FormatSize(node.bytes) + L")";
+    auto label = node.name;
     TVINSERTSTRUCTW item{};
     item.hParent = parent;
     item.hInsertAfter = TVI_LAST;
@@ -178,18 +164,12 @@ void TorrentFilePicker::UpdateChecks()
 void TorrentFilePicker::Notify(const NMHDR& notification)
 {
     if (refreshing_) return;
-    if (notification.hwndFrom == layout_.Find(L"ListViewOrder") && notification.code == LVN_ITEMCHANGED) {
-        const auto row = ListView_GetNextItem(notification.hwndFrom, -1, LVNI_SELECTED);
-        const auto combo = layout_.Find(L"ComboFilePriority");
-        EnableWindow(combo, row >= 0);
-        if (row >= 0) {
-            const auto priority = priorities_[row];
-            const int choice = priority <= 1 ? 0 : priority < 4 ? 1 : priority == 4 ? 2 : priority < 7 ? 3 : 4;
-            SendMessageW(combo, CB_SETCURSEL, choice, 0);
-        }
+    if (notification.hwndFrom != layout_.Find(L"TreeTorrentFiles")) return;
+    if (notification.code == TVN_SELCHANGEDW) {
+        UpdatePriorityControl();
         return;
     }
-    if (notification.hwndFrom != layout_.Find(L"TreeTorrentFiles") || notification.code != TVN_ITEMCHANGEDW) return;
+    if (notification.code != TVN_ITEMCHANGEDW) return;
     const auto& change = reinterpret_cast<const NMTVITEMCHANGE&>(notification);
     if (!((change.uStateOld ^ change.uStateNew) & TVIS_STATEIMAGEMASK) ||
         change.lParam <= 0 || static_cast<std::size_t>(change.lParam) >= nodes_.size()) return;
@@ -204,7 +184,6 @@ void TorrentFilePicker::Summarize()
     int chosen = 0;
     std::int64_t bytes = 0;
     std::array<int, 4> totals{}, selected{};
-    const auto order = layout_.Find(L"ListViewOrder");
     for (int row = 0; row < static_cast<int>(files_.size()); ++row) {
         ++totals[groups_[row]];
         if (selected_[row]) {
@@ -212,9 +191,20 @@ void TorrentFilePicker::Summarize()
             ++selected[groups_[row]];
             bytes += files_[row].size;
         }
-        ListView_SetItemText(order, row, 3, const_cast<wchar_t*>(
-            FilePriorityText(selected_[row] ? priorities_[row] : 0)));
     }
+    const auto tree = layout_.Find(L"TreeTorrentFiles");
+    for (const auto& node : nodes_) {
+        if (!node.item) continue;
+        const auto priority = NodePriority(node);
+        auto label = node.name + L"  (" + FormatSize(node.bytes) + L")  |  " +
+            (priority < 0 ? Tr(L"ui.files.mixedPriority") : FilePriorityText(priority));
+        TVITEMW item{};
+        item.hItem = node.item;
+        item.mask = TVIF_TEXT;
+        item.pszText = label.data();
+        TreeView_SetItem(tree, &item);
+    }
+    UpdatePriorityControl();
     const auto state = [](int count, int total) {
         return count == 0 ? BST_UNCHECKED : count == total ? BST_CHECKED : BST_INDETERMINATE;
     };
@@ -227,6 +217,38 @@ void TorrentFilePicker::Summarize()
     const auto summary = TrFormat(L"ui.files.summary", {std::to_wstring(chosen), std::to_wstring(files_.size()),
         FormatSize(bytes)});
     SetWindowTextW(layout_.Find(L"LabelSelection"), summary.c_str());
+}
+
+const TorrentFilePicker::Node* TorrentFilePicker::SelectedNode() const
+{
+    const auto tree = layout_.Find(L"TreeTorrentFiles");
+    TVITEMW item{};
+    item.hItem = TreeView_GetSelection(tree);
+    item.mask = TVIF_PARAM;
+    return item.hItem && TreeView_GetItem(tree, &item) && item.lParam > 0 &&
+        static_cast<std::size_t>(item.lParam) < nodes_.size() ? &nodes_[item.lParam] : nullptr;
+}
+
+int TorrentFilePicker::NodePriority(const Node& node) const
+{
+    int priority = 0;
+    for (const auto row : node.files) {
+        if (!selected_[row]) continue;
+        if (priority && priorities_[row] != priority) return -1;
+        priority = priorities_[row];
+    }
+    return priority;
+}
+
+void TorrentFilePicker::UpdatePriorityControl()
+{
+    const auto combo = layout_.Find(L"ComboFilePriority");
+    const auto* node = SelectedNode();
+    EnableWindow(combo, node != nullptr);
+    const auto priority = node ? NodePriority(*node) : 0;
+    const int choice = priority <= 0 ? -1 : priority == 1 ? 0 :
+        priority < 4 ? 1 : priority == 4 ? 2 : priority < 7 ? 3 : 4;
+    SendMessageW(combo, CB_SETCURSEL, static_cast<WPARAM>(choice), 0);
 }
 
 DownloadPlan TorrentFilePicker::Plan() const

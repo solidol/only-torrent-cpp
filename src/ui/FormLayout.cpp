@@ -227,7 +227,7 @@ void FormLayout::PopulateControl(int index)
         for (int i = 0; i < node.itemCount; ++i) {
             LVCOLUMNW column{LVCF_TEXT | LVCF_WIDTH | LVCF_FMT};
             const bool sizeColumn = (node.name == L"ListViewTorrents" && (i == 2 || (i >= 9 && i <= 11))) ||
-                (node.name == L"ListViewFiles" && i == 1) || (node.name == L"ListViewOrder" && i == 2);
+                (node.name == L"ListViewFiles" && i == 1);
             column.fmt = sizeColumn ? LVCFMT_RIGHT : LVCFMT_LEFT;
             column.cx = Scale(node.items[i].width);
             column.pszText = const_cast<wchar_t*>(Tr(node.items[i].text));

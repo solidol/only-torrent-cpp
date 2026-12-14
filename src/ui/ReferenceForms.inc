@@ -25,12 +25,6 @@ constexpr Item FormAddTorrentPriorities[] = {
     {L"ui.files.veryLow", 0}, {L"ui.files.low", 0}, {L"ui.files.normal", 0},
     {L"ui.files.high", 0}, {L"ui.files.highest", 0},
 };
-constexpr Item FormAddTorrentListViewOrder[] = {
-    {L"form.FormAddTorrent.ListViewOrder.item.0", 50},
-    {L"form.FormAddTorrent.ListViewOrder.item.1", 490},
-    {L"form.FormAddTorrent.ListViewOrder.item.2", 105},
-    {L"form.FormAddTorrent.ListViewOrder.item.3", 115},
-};
 constexpr Node FormAddTorrentNodes[] = {
     {Kind::Panel, -1, L"PanelFooter", L"", {0, 554, 840, 46}, Align::Bottom, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Button, 0, L"ButtonDownloadNow", L"form.FormAddTorrent.ButtonDownloadNow.text", {414, 9, 150, 28}, Align::None, 6, 19, -1, -1, 0, nullptr, 0, L""},
@@ -57,7 +51,7 @@ constexpr Node FormAddTorrentNodes[] = {
     {Kind::Panel, 14, L"PanelSearch", L"", {2, 94, 812, 32}, Align::Top, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Label, 22, L"LabelSelection", L"", {12, 7, 520, 20}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Edit, 22, L"EditSearch", L"", {558, 3, 240, 23}, Align::None, 6, 3, -1, -1, 0, nullptr, 0, L"form.FormAddTorrent.EditSearch.hint"},
-    {Kind::Panel, 14, L"PanelSelection", L"", {2, 325, 812, 38}, Align::Bottom, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Panel, 14, L"PanelSelection", L"", {2, 298, 812, 65}, Align::Bottom, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 25, L"CheckBoxAll", L"form.FormAddTorrent.CheckBoxAll.text", {10, 9, 250, 21}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 25, L"CheckBoxVideo", L"form.FormAddTorrent.CheckBoxVideo.text", {432, 9, 80, 21}, Align::None, 6, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 25, L"CheckBoxAudio", L"form.FormAddTorrent.CheckBoxAudio.text", {520, 9, 80, 21}, Align::None, 6, 3, -1, -1, 0, nullptr, 0, L""},
@@ -84,11 +78,9 @@ constexpr Node FormAddTorrentNodes[] = {
     {Kind::Memo, 48, L"MemoWebSeeds", L"", {0, 0, -1, -1}, Align::Client, 3, 1031, -1, -1, 0, nullptr, 0, L""},
     {Kind::GroupBox, 42, L"GroupBoxDescription", L"form.FormAddTorrent.GroupBoxDescription.text", {8, 312, 816, 201}, Align::None, 15, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Memo, 50, L"MemoComment", L"", {0, 0, -1, -1}, Align::Client, 3, 1031, -1, -1, 0, nullptr, 0, L""},
-    {Kind::TabSheet, 4, L"TabSheetOrder", L"form.FormAddTorrent.TabSheetOrder.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
-    {Kind::CheckBox, 52, L"CheckBoxSequential", L"form.FormAddTorrent.CheckBoxSequential.text", {12, 14, 700, 21}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
-    {Kind::ListView, 52, L"ListViewOrder", L"", {12, 79, 808, 434}, Align::None, 15, 7, -1, -1, 0, FormAddTorrentListViewOrder, 4, L""},
-    {Kind::Label, 52, L"LabelFilePriority", L"ui.files.changePriority", {12, 46, 175, 22}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
-    {Kind::ComboBox, 52, L"ComboFilePriority", L"", {192, 43, 230, 24}, Align::None, 3, 130, -1, -1, 0, FormAddTorrentPriorities, 5, L""},
+    {Kind::CheckBox, 35, L"CheckBoxSequential", L"form.FormAddTorrent.CheckBoxSequential.text", {464, 127, 338, 21}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::Label, 25, L"LabelFilePriority", L"ui.files.changePriority", {12, 39, 190, 22}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::ComboBox, 25, L"ComboFilePriority", L"", {208, 36, 165, 24}, Align::None, 3, 130, -1, -1, 0, FormAddTorrentPriorities, 5, L""},
     {Kind::CheckBox, 35, L"CheckBoxTaskDht", L"ui.task.useDht", {464, 28, 338, 22}, Align::None, 3, 11, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 35, L"CheckBoxTaskPex", L"ui.task.usePex", {464, 61, 338, 22}, Align::None, 3, 11, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 35, L"CheckBoxSuperSeed", L"ui.task.superSeed", {464, 94, 338, 22}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},

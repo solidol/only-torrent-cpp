@@ -27,6 +27,9 @@ private:
     std::vector<Node> nodes_;
     std::vector<int> priorities_;
     void Summarize();
+    const Node* SelectedNode() const;
+    int NodePriority(const Node& node) const;
+    void UpdatePriorityControl();
     void SelectGroup(int group);
 
     FormLayout& layout_;

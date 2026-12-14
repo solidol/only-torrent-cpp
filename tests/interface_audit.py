@@ -312,10 +312,9 @@ def transfer(pid, hwnd, locale, run):
         raise
     try:
         controls = inspect(window, "FormAddTorrent")
-        size_columns(pid, window, "FormAddTorrent", "ListViewOrder", [2])
-        tabs(window, "FormAddTorrent", "PageControlTask", 4)
+        tabs(window, "FormAddTorrent", "PageControlTask", 3)
         overview = child(window, "FormAddTorrent", "PageControlTask")
-        for _ in range(3):
+        for _ in range(2):
             tap(overview, 0x25)
         tree = child(window, "FormAddTorrent", "TreeTorrentFiles")
         if USER.SendMessageW(tree, 0x1105, 0, 0) != 3:

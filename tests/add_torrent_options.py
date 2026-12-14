@@ -97,11 +97,13 @@ def run(exe, root):
         assert alpha and omit
         assert item_state(pid, tree, alpha) & 0xf000 == 0x2000
         item_state(pid, tree, omit, 0x1000)
-        files = child(window, form, "ListViewOrder")
+        USER.SendMessageW(tree, 0x1102, 2, alpha)
+        first = USER.SendMessageW(tree, 0x110a, 4, alpha)
+        second = USER.SendMessageW(tree, 0x110a, 1, first)
         combo = child(window, form, "ComboFilePriority")
-        for row, choice in ((0, 0), (1, 4)):
-            remote_message(pid, files, 0x102b, -1, ListItem(0, 0, 0, 0, 2))
-            remote_message(pid, files, 0x102b, row, ListItem(0, row, 0, 2, 2))
+        assert first and second and USER.IsWindowVisible(combo)
+        for item, choice in ((alpha, 0), (second, 4)):
+            USER.SendMessageW(tree, 0x110b, 9, item)
             USER.SendMessageW(combo, 0x14e, choice, 0)
             USER.SendMessageW(window, 0x111, control_id(form, "ComboFilePriority") | (1 << 16), combo)
         USER.SendMessageW(child(window, form, "CheckBoxTaskPex"), 0xf1, 0, 0)
