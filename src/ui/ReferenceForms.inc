@@ -21,10 +21,9 @@ constexpr Node FormAddLinkNodes[] = {
 };
 constexpr Form FormAddLink{L"form.FormAddLink.title", 620, 252, 0, 0, false, FormAddLinkNodes, std::size(FormAddLinkNodes)};
 
-constexpr Item FormAddTorrentListViewFiles[] = {
-    {L"form.FormAddTorrent.ListViewFiles.item.0", 500},
-    {L"form.FormAddTorrent.ListViewFiles.item.1", 110},
-    {L"form.FormAddTorrent.ListViewFiles.item.2", 75},
+constexpr Item FormAddTorrentPriorities[] = {
+    {L"ui.files.veryLow", 0}, {L"ui.files.low", 0}, {L"ui.files.normal", 0},
+    {L"ui.files.high", 0}, {L"ui.files.highest", 0},
 };
 constexpr Item FormAddTorrentListViewOrder[] = {
     {L"form.FormAddTorrent.ListViewOrder.item.0", 50},
@@ -64,7 +63,7 @@ constexpr Node FormAddTorrentNodes[] = {
     {Kind::CheckBox, 25, L"CheckBoxAudio", L"form.FormAddTorrent.CheckBoxAudio.text", {520, 9, 80, 21}, Align::None, 6, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 25, L"CheckBoxImages", L"form.FormAddTorrent.CheckBoxImages.text", {608, 9, 112, 21}, Align::None, 6, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 25, L"CheckBoxOther", L"form.FormAddTorrent.CheckBoxOther.text", {728, 9, 76, 21}, Align::None, 6, 3, -1, -1, 0, nullptr, 0, L""},
-    {Kind::ListView, 14, L"ListViewFiles", L"", {0, 0, -1, -1}, Align::Client, 3, 7, -1, -1, 0, FormAddTorrentListViewFiles, 3, L""},
+    {Kind::TreeView, 14, L"TreeTorrentFiles", L"", {0, 0, -1, -1}, Align::Client, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::TabSheet, 4, L"TabSheetSettings", L"form.FormAddTorrent.TabSheetSettings.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::GroupBox, 32, L"GroupBoxTrackers", L"form.FormAddTorrent.GroupBoxTrackers.text", {8, 8, 816, 230}, Align::None, 7, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::Memo, 33, L"MemoTrackers", L"", {0, 0, -1, -1}, Align::Client, 3, 1027, -1, -1, 0, nullptr, 0, L""},
@@ -87,7 +86,12 @@ constexpr Node FormAddTorrentNodes[] = {
     {Kind::Memo, 50, L"MemoComment", L"", {0, 0, -1, -1}, Align::Client, 3, 1031, -1, -1, 0, nullptr, 0, L""},
     {Kind::TabSheet, 4, L"TabSheetOrder", L"form.FormAddTorrent.TabSheetOrder.text", {0, 0, -1, -1}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
     {Kind::CheckBox, 52, L"CheckBoxSequential", L"form.FormAddTorrent.CheckBoxSequential.text", {12, 14, 700, 21}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
-    {Kind::ListView, 52, L"ListViewOrder", L"", {12, 52, 808, 461}, Align::None, 15, 7, -1, -1, 0, FormAddTorrentListViewOrder, 4, L""},
+    {Kind::ListView, 52, L"ListViewOrder", L"", {12, 79, 808, 434}, Align::None, 15, 7, -1, -1, 0, FormAddTorrentListViewOrder, 4, L""},
+    {Kind::Label, 52, L"LabelFilePriority", L"ui.files.changePriority", {12, 46, 175, 22}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
+    {Kind::ComboBox, 52, L"ComboFilePriority", L"", {192, 43, 230, 24}, Align::None, 3, 130, -1, -1, 0, FormAddTorrentPriorities, 5, L""},
+    {Kind::CheckBox, 35, L"CheckBoxTaskDht", L"ui.task.useDht", {464, 28, 338, 22}, Align::None, 3, 11, -1, -1, 0, nullptr, 0, L""},
+    {Kind::CheckBox, 35, L"CheckBoxTaskPex", L"ui.task.usePex", {464, 61, 338, 22}, Align::None, 3, 11, -1, -1, 0, nullptr, 0, L""},
+    {Kind::CheckBox, 35, L"CheckBoxSuperSeed", L"ui.task.superSeed", {464, 94, 338, 22}, Align::None, 3, 3, -1, -1, 0, nullptr, 0, L""},
 };
 constexpr Form FormAddTorrent{L"form.FormAddTorrent.title", 840, 600, 800, 560, true, FormAddTorrentNodes, std::size(FormAddTorrentNodes)};
 

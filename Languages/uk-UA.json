@@ -318,5 +318,12 @@
   "ui.peers.unknown": "Невідомо",
   "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com",
   "ui.exit.title": "Вихід з Only Torrent",
-  "ui.exit.confirm": "Закрити Only Torrent? Активні передачі зупиняться до наступного запуску."
+  "ui.exit.confirm": "Закрити Only Torrent? Активні передачі зупиняться до наступного запуску.",
+  "ui.files.veryLow": "Наднизький пріоритет",
+  "ui.files.highest": "Найвищий пріоритет",
+  "ui.files.changePriority": "Пріоритет вибраного файлу",
+  "ui.task.useDht": "Шукати пірів через DHT",
+  "ui.task.usePex": "Шукати пірів через обмін пірами",
+  "ui.task.superSeed": "Режим суперроздачі",
+  "ui.task.invalidTracker": "Введіть по одному URL трекера HTTP, HTTPS або UDP у рядку."
 }

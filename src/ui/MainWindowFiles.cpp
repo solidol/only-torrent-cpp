@@ -6,16 +6,6 @@
 #include "Localization.h"
 #include <exception>
 
-namespace {
-const wchar_t* Priority(int value)
-{
-    if (value == 0) return Tr(L"ui.files.skip");
-    if (value > 4) return Tr(L"ui.files.high");
-    if (value < 4) return Tr(L"ui.files.low");
-    return Tr(L"ui.files.normal");
-}
-}
-
 void MainWindow::UpdateFiles(int task)
 {
     const HWND list = layout_.Find(L"ListViewFiles");
@@ -33,7 +23,7 @@ void MainWindow::UpdateFiles(int task)
             if (ListView_InsertItem(list, &item) < 0) break;
             auto size = FormatSize(file.size);
             ListView_SetItemText(list, row, 1, size.data());
-            ListView_SetItemText(list, row, 2, const_cast<wchar_t*>(Priority(file.priority)));
+            ListView_SetItemText(list, row, 2, const_cast<wchar_t*>(FilePriorityText(file.priority)));
         }
     } catch (const std::exception&) {
         ListView_DeleteAllItems(list);
@@ -53,11 +43,10 @@ void MainWindow::ShowFileCommands(POINT point)
     const int file = static_cast<int>(item.lParam);
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
-    constexpr int skip = 1, low = 2, normal = 3, high = 4, earlier = 5, later = 6;
-    AppendMenuW(menu, MF_STRING, skip, Tr(L"ui.files.skip"));
-    AppendMenuW(menu, MF_STRING, low, Tr(L"ui.files.low"));
-    AppendMenuW(menu, MF_STRING, normal, Tr(L"ui.files.normal"));
-    AppendMenuW(menu, MF_STRING, high, Tr(L"ui.files.high"));
+    constexpr int priorities[]{0, 1, 2, 4, 6, 7};
+    constexpr int earlier = 7, later = 8;
+    for (int index = 0; index < 6; ++index)
+        AppendMenuW(menu, MF_STRING, index + 1, FilePriorityText(priorities[index]));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING | (row == 0 ? MF_GRAYED : 0), earlier, Tr(L"ui.files.earlier"));
     AppendMenuW(menu, MF_STRING | (row == ListView_GetItemCount(list) - 1 ? MF_GRAYED : 0),
@@ -70,7 +59,6 @@ void MainWindow::ShowFileCommands(POINT point)
         if (command == earlier || command == later)
             transfers_.ReorderFile(task, file, command == earlier ? -1 : 1);
         else {
-            constexpr int priorities[]{0, 1, 4, 7};
             transfers_.SetFilePriority(task, file, priorities[command - 1]);
         }
         UpdateFiles(task);

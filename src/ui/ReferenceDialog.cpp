@@ -5,6 +5,7 @@
 #include "Localization.h"
 #include "../commands/ShellIntegration.h"
 #include "ReferenceDialog.h"
+#include <sstream>
 #include <shellapi.h>
 #include "TaskImportDialog.h"
 #include "../commands/TorrentLink.h"
@@ -424,6 +425,25 @@ INT_PTR CALLBACK DialogProcedure(HWND dialog, UINT message, WPARAM wParam, LPARA
                     std::error_code error;
                     if (path.is_absolute() && std::filesystem::is_directory(path, error)) {
                         auto plan = state->filePicker->Plan();
+                        plan.disableDht = !Checked(layout->Find(L"CheckBoxTaskDht"));
+                        plan.disablePex = !Checked(layout->Find(L"CheckBoxTaskPex"));
+                        plan.superSeed = Checked(layout->Find(L"CheckBoxSuperSeed"));
+                        const auto trackers = ControlText(layout->Find(L"MemoTrackers"));
+                        plan.overrideTrackers = trackers != state->details->trackers;
+                        if (plan.overrideTrackers) {
+                            std::wistringstream lines(trackers);
+                            for (std::wstring line; std::getline(lines, line);) {
+                                const auto first = line.find_first_not_of(L" \t\r");
+                                if (first == std::wstring::npos) continue;
+                                line = line.substr(first, line.find_last_not_of(L" \t\r") - first + 1);
+                                if (line.compare(0, 7, L"http://") != 0 &&
+                                    line.compare(0, 8, L"https://") != 0 && line.compare(0, 6, L"udp://") != 0) {
+                                    MessageBoxW(dialog, Tr(L"ui.task.invalidTracker"), Tr(L"form.FormMain.title"), MB_ICONWARNING);
+                                    return TRUE;
+                                }
+                                plan.trackers.push_back(std::filesystem::path(line).u8string());
+                            }
+                        }
                         if (SendMessageW(layout->Find(L"CheckBoxTaskLimits"), BM_GETCHECK, 0, 0) == BST_CHECKED) {
                             plan.downloadKiB = ReadLimit(layout->Find(L"EditDownloadLimit"), 0, TransferLimits::maxRateKiB);
                             plan.uploadKiB = ReadLimit(layout->Find(L"EditUploadLimit"), 0, TransferLimits::maxRateKiB);

@@ -99,6 +99,14 @@ StoredTask Decode(const fs::path& path, int id)
     StoredTask task{id, std::string(hash.data(), hash.size()),
         fs::u8path(folder.begin(), folder.end()), {}, data.at("running").as_bool(), static_cast<int>(order)};
     task.plan.sequential = data.at("sequential").as_bool();
+    const auto enabled = [&](const char* key) {
+        const auto* value = data.if_contains(key);
+        return value && value->is_bool() && value->as_bool();
+    };
+    task.plan.overrideTrackers = enabled("overrideTrackers");
+    task.plan.disableDht = enabled("disableDht");
+    task.plan.disablePex = enabled("disablePex");
+    task.plan.superSeed = enabled("superSeed");
     DecodeList(data, "filePriorities", task.plan.priorities);
     DecodeList(data, "fileOrder", task.plan.order);
     if (const auto rate = data.if_contains("taskDownloadKiB"))
@@ -252,6 +260,8 @@ void TaskStore::Save(const StoredTask& task) const
         {"queueOrder", task.order}, {"running", task.running}, {"sequential", task.plan.sequential},
         {"taskDownloadKiB", task.plan.downloadKiB}, {"taskUploadKiB", task.plan.uploadKiB},
         {"filePriorities", std::move(priorities)}, {"fileOrder", std::move(order)},
+        {"overrideTrackers", task.plan.overrideTrackers}, {"disableDht", task.plan.disableDht},
+        {"disablePex", task.plan.disablePex}, {"superSeed", task.plan.superSeed},
         {"renamedFiles", std::move(paths)}, {"trackers", std::move(trackers)},
         {"resumeFile", task.resumeFile}
     });

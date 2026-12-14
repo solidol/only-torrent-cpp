@@ -13,6 +13,7 @@ struct DownloadPlan {
     std::vector<int> priorities;
     std::vector<int> order;
     bool sequential{};
+    bool overrideTrackers{}, disableDht{}, disablePex{}, superSeed{};
     int downloadKiB{}, uploadKiB{};
     std::map<int, std::string> renamedFiles;
     std::vector<std::string> trackers;

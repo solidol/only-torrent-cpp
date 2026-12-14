@@ -14,7 +14,18 @@ public:
     DownloadPlan Plan() const;
 
 private:
+    struct Node {
+        std::wstring name;
+        std::vector<std::size_t> children, files;
+        HTREEITEM item{};
+        std::int64_t bytes{};
+    };
+    void BuildTree();
     void Refresh();
+    void UpdateChecks();
+    bool InsertNode(std::size_t index, HTREEITEM parent, const std::wstring& query);
+    std::vector<Node> nodes_;
+    std::vector<int> priorities_;
     void Summarize();
     void SelectGroup(int group);
 

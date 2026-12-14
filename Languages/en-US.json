@@ -318,5 +318,12 @@
   "ui.peers.unknown": "Unknown",
   "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com",
   "ui.exit.title": "Exit Only Torrent",
-  "ui.exit.confirm": "Close Only Torrent? Active transfers will stop until the client starts again."
+  "ui.exit.confirm": "Close Only Torrent? Active transfers will stop until the client starts again.",
+  "ui.files.veryLow": "Very low priority",
+  "ui.files.highest": "Highest priority",
+  "ui.files.changePriority": "Selected file priority",
+  "ui.task.useDht": "Find peers via DHT",
+  "ui.task.usePex": "Find peers via peer exchange",
+  "ui.task.superSeed": "Super-seeding mode",
+  "ui.task.invalidTracker": "Enter one HTTP, HTTPS or UDP tracker URL per line."
 }

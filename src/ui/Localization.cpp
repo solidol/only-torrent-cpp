@@ -247,6 +247,15 @@ std::wstring TrFormat(const wchar_t* key, std::initializer_list<std::wstring_vie
     return text;
 }
 
+const wchar_t* FilePriorityText(int value)
+{
+    if (value == 0) return Tr(L"ui.files.skip");
+    if (value == 1) return Tr(L"ui.files.veryLow");
+    if (value < 4) return Tr(L"ui.files.low");
+    if (value == 4) return Tr(L"ui.files.normal");
+    return Tr(value < 7 ? L"ui.files.high" : L"ui.files.highest");
+}
+
 std::wstring FormatSize(std::int64_t bytes)
 {
     constexpr const wchar_t* units[]{L"B", L"KiB", L"MiB", L"GiB", L"TiB", L"PiB", L"EiB"};

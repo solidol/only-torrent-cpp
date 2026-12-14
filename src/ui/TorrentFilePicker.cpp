@@ -5,6 +5,7 @@
 #include "TorrentFilePicker.h"
 #include "Localization.h"
 #include <array>
+#include <algorithm>
 #include <filesystem>
 
 namespace {
@@ -30,8 +31,9 @@ int FileGroup(const std::wstring& name)
 }
 
 TorrentFilePicker::TorrentFilePicker(FormLayout& layout, const std::vector<DownloadFile>& files)
-    : layout_(layout), files_(files), selected_(files.size(), true)
+    : priorities_(files.size(), 4), layout_(layout), files_(files), selected_(files.size(), true)
 {
+    BuildTree();
     const auto order = layout_.Find(L"ListViewOrder");
     for (int row = 0; row < static_cast<int>(files_.size()); ++row) {
         const auto& file = files_[row];
@@ -55,6 +57,17 @@ TorrentFilePicker::TorrentFilePicker(FormLayout& layout, const std::vector<Downl
 
 bool TorrentFilePicker::Command(std::wstring_view name, WORD notification)
 {
+    if (name == L"ComboFilePriority" && notification == CBN_SELCHANGE) {
+        const auto combo = layout_.Find(L"ComboFilePriority");
+        const auto choice = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+        const auto row = ListView_GetNextItem(layout_.Find(L"ListViewOrder"), -1, LVNI_SELECTED);
+        constexpr int levels[]{1, 2, 4, 6, 7};
+        if (row >= 0 && choice >= 0 && choice < 5) {
+            priorities_[row] = levels[choice];
+            Summarize();
+        }
+        return true;
+    }
     if (name == L"EditSearch" && notification == EN_CHANGE) {
         Refresh();
         return true;
@@ -79,7 +92,55 @@ void TorrentFilePicker::SelectGroup(int group)
         if ((group == -1 || groups_[index] == group) && !selected_[index]) select = true;
     for (std::size_t index = 0; index < selected_.size(); ++index)
         if (group == -1 || groups_[index] == group) selected_[index] = select;
-    Refresh();
+    UpdateChecks();
+    Summarize();
+}
+
+void TorrentFilePicker::BuildTree()
+{
+    nodes_.emplace_back();
+    std::map<std::pair<std::size_t, std::wstring>, std::size_t> directories;
+    for (std::size_t row = 0; row < files_.size(); ++row) {
+        const std::filesystem::path path(files_[row].name);
+        std::size_t parent = 0;
+        for (const auto& part : path.parent_path()) {
+            const auto [found, inserted] = directories.emplace(std::make_pair(parent, part.wstring()), nodes_.size());
+            if (inserted) {
+                nodes_[parent].children.push_back(nodes_.size());
+                nodes_.emplace_back();
+                nodes_.back().name = part.wstring();
+            }
+            parent = found->second;
+            nodes_[parent].files.push_back(row);
+            nodes_[parent].bytes += files_[row].size;
+        }
+        nodes_[parent].children.push_back(nodes_.size());
+        nodes_.emplace_back();
+        nodes_.back().name = path.filename().wstring();
+        nodes_.back().files.push_back(row);
+        nodes_.back().bytes = files_[row].size;
+    }
+}
+
+bool TorrentFilePicker::InsertNode(std::size_t index, HTREEITEM parent, const std::wstring& query)
+{
+    auto& node = nodes_[index];
+    if (!query.empty() && std::none_of(node.files.begin(), node.files.end(), [&](std::size_t row) {
+            return Lower(files_[row].name).find(query) != std::wstring::npos;
+        })) return false;
+    auto label = node.name + L"  (" + FormatSize(node.bytes) + L")";
+    TVINSERTSTRUCTW item{};
+    item.hParent = parent;
+    item.hInsertAfter = TVI_LAST;
+    item.item.mask = TVIF_TEXT | TVIF_PARAM;
+    item.item.pszText = label.data();
+    item.item.lParam = static_cast<LPARAM>(index);
+    const auto tree = layout_.Find(L"TreeTorrentFiles");
+    node.item = TreeView_InsertItem(tree, &item);
+    if (!node.item) return false;
+    for (const auto child : node.children) InsertNode(child, node.item, query);
+    if (!query.empty() && !node.children.empty()) TreeView_Expand(tree, node.item, TVE_EXPAND);
+    return true;
 }
 
 void TorrentFilePicker::Refresh()
@@ -88,46 +149,54 @@ void TorrentFilePicker::Refresh()
     std::wstring query(GetWindowTextLengthW(filter) + 1, L'\0');
     query.resize(GetWindowTextW(filter, query.data(), static_cast<int>(query.size())));
     query = Lower(std::move(query));
-    const auto list = layout_.Find(L"ListViewFiles");
+    const auto tree = layout_.Find(L"TreeTorrentFiles");
     refreshing_ = true;
-    SendMessageW(list, WM_SETREDRAW, FALSE, 0);
-    ListView_DeleteAllItems(list);
-    for (int index = 0; index < static_cast<int>(files_.size()); ++index) {
-        const auto& file = files_[index];
-        if (!query.empty() && Lower(file.name).find(query) == std::wstring::npos) continue;
-        LVITEMW item{};
-        item.mask = LVIF_TEXT | LVIF_PARAM;
-        item.iItem = ListView_GetItemCount(list);
-        item.pszText = const_cast<wchar_t*>(file.name.c_str());
-        item.lParam = index;
-        const int row = ListView_InsertItem(list, &item);
-        if (row < 0) break;
-        auto size = FormatSize(file.size);
-        auto extension = std::filesystem::path(file.name).extension().wstring();
-        ListView_SetItemText(list, row, 1, size.data());
-        ListView_SetItemText(list, row, 2, extension.data());
-        ListView_SetCheckState(list, row, selected_[index]);
-    }
-    SendMessageW(list, WM_SETREDRAW, TRUE, 0);
-    InvalidateRect(list, nullptr, TRUE);
+    SendMessageW(tree, WM_SETREDRAW, FALSE, 0);
+    TreeView_DeleteAllItems(tree);
+    for (auto& node : nodes_) node.item = nullptr;
+    for (const auto index : nodes_[0].children) InsertNode(index, TVI_ROOT, query);
     refreshing_ = false;
+    UpdateChecks();
+    SendMessageW(tree, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(tree, nullptr, TRUE);
     Summarize();
+}
+
+void TorrentFilePicker::UpdateChecks()
+{
+    refreshing_ = true;
+    const auto tree = layout_.Find(L"TreeTorrentFiles");
+    for (const auto& node : nodes_) {
+        if (!node.item) continue;
+        const bool checked = std::all_of(node.files.begin(), node.files.end(),
+            [&](std::size_t row) { return selected_[row]; });
+        TreeView_SetCheckState(tree, node.item, checked);
+    }
+    refreshing_ = false;
 }
 
 void TorrentFilePicker::Notify(const NMHDR& notification)
 {
-    if (refreshing_ || notification.code != LVN_ITEMCHANGED ||
-        notification.hwndFrom != layout_.Find(L"ListViewFiles")) return;
-    const auto& change = reinterpret_cast<const NMLISTVIEW&>(notification);
-    if (change.iItem < 0 || !((change.uOldState ^ change.uNewState) & LVIS_STATEIMAGEMASK)) return;
-    LVITEMW item{};
-    item.mask = LVIF_PARAM;
-    item.iItem = change.iItem;
-    if (ListView_GetItem(notification.hwndFrom, &item) &&
-        static_cast<std::size_t>(item.lParam) < selected_.size()) {
-        selected_[item.lParam] = (change.uNewState & LVIS_STATEIMAGEMASK) == INDEXTOSTATEIMAGEMASK(2);
-        Summarize();
+    if (refreshing_) return;
+    if (notification.hwndFrom == layout_.Find(L"ListViewOrder") && notification.code == LVN_ITEMCHANGED) {
+        const auto row = ListView_GetNextItem(notification.hwndFrom, -1, LVNI_SELECTED);
+        const auto combo = layout_.Find(L"ComboFilePriority");
+        EnableWindow(combo, row >= 0);
+        if (row >= 0) {
+            const auto priority = priorities_[row];
+            const int choice = priority <= 1 ? 0 : priority < 4 ? 1 : priority == 4 ? 2 : priority < 7 ? 3 : 4;
+            SendMessageW(combo, CB_SETCURSEL, choice, 0);
+        }
+        return;
     }
+    if (notification.hwndFrom != layout_.Find(L"TreeTorrentFiles") || notification.code != TVN_ITEMCHANGEDW) return;
+    const auto& change = reinterpret_cast<const NMTVITEMCHANGE&>(notification);
+    if (!((change.uStateOld ^ change.uStateNew) & TVIS_STATEIMAGEMASK) ||
+        change.lParam <= 0 || static_cast<std::size_t>(change.lParam) >= nodes_.size()) return;
+    const auto checked = (change.uStateNew & TVIS_STATEIMAGEMASK) == INDEXTOSTATEIMAGEMASK(2);
+    for (const auto row : nodes_[change.lParam].files) selected_[row] = checked;
+    UpdateChecks();
+    Summarize();
 }
 
 void TorrentFilePicker::Summarize()
@@ -144,7 +213,7 @@ void TorrentFilePicker::Summarize()
             bytes += files_[row].size;
         }
         ListView_SetItemText(order, row, 3, const_cast<wchar_t*>(
-            Tr(selected_[row] ? L"ui.files.normal" : L"ui.files.skip")));
+            FilePriorityText(selected_[row] ? priorities_[row] : 0)));
     }
     const auto state = [](int count, int total) {
         return count == 0 ? BST_UNCHECKED : count == total ? BST_CHECKED : BST_INDETERMINATE;
@@ -166,7 +235,7 @@ DownloadPlan TorrentFilePicker::Plan() const
     for (std::size_t row = 0; row < files_.size(); ++row) {
         const int index = files_[row].index;
         plan.priorities.resize(index + 1, 0);
-        plan.priorities[index] = selected_[row] ? 4 : 0;
+        plan.priorities[index] = selected_[row] ? priorities_[row] : 0;
     }
     plan.sequential = SendMessageW(layout_.Find(L"CheckBoxSequential"), BM_GETCHECK, 0, 0) == BST_CHECKED;
     return plan;

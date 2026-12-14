@@ -141,6 +141,8 @@ HWND FormLayout::CreateControl(int index, HWND parent)
     case Kind::TreeView:
         type = WC_TREEVIEWW;
         style |= TVS_SHOWSELALWAYS | WS_TABSTOP;
+        if (node.name == L"TreeTorrentFiles")
+            style |= TVS_CHECKBOXES | TVS_HASBUTTONS | TVS_HASLINES | TVS_LINESATROOT;
         exStyle = WS_EX_CLIENTEDGE;
         break;
     case Kind::PageControl:
@@ -273,7 +275,7 @@ void FormLayout::PopulateControl(int index)
                 button.name == L"ToolButtonTheme" ? BTNS_CHECK : BTNS_BUTTON;
             SendMessageW(control, TB_ADDBUTTONSW, 1, reinterpret_cast<LPARAM>(&item));
         }
-    } else if (node.kind == Kind::TreeView) {
+    } else if (node.kind == Kind::TreeView && node.name != L"TreeTorrentFiles") {
         const wchar_t* sidebar[]{L"ui.sidebar.all", L"ui.sidebar.downloading", L"ui.sidebar.completed",
             L"ui.sidebar.active", L"ui.sidebar.inactive", L"ui.sidebar.untagged"};
         const wchar_t* settings[]{L"form.FormPreferences.TabSheetInterface.text", L"form.FormPreferences.TabSheetFolders.text",

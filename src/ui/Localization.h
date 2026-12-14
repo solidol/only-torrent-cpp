@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 
+const wchar_t* FilePriorityText(int value);
 std::wstring FormatSize(std::int64_t bytes);
 void LoadLanguage();
 std::filesystem::path ProfileDirectory();

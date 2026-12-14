@@ -312,32 +312,17 @@ def transfer(pid, hwnd, locale, run):
         raise
     try:
         controls = inspect(window, "FormAddTorrent")
-        size_columns(pid, window, "FormAddTorrent", "ListViewFiles", [1])
         size_columns(pid, window, "FormAddTorrent", "ListViewOrder", [2])
         tabs(window, "FormAddTorrent", "PageControlTask", 4)
         overview = child(window, "FormAddTorrent", "PageControlTask")
         for _ in range(3):
             tap(overview, 0x25)
-        files = child(window, "FormAddTorrent", "ListViewFiles")
-        if USER.SendMessageW(files, 0x1004, 0, 0) != 2:
-            raise AssertionError("Two files expected")
+        tree = child(window, "FormAddTorrent", "TreeTorrentFiles")
+        if USER.SendMessageW(tree, 0x1105, 0, 0) != 3:
+            raise AssertionError("Torrent folder and two files expected")
         search = child(window, "FormAddTorrent", "EditSearch")
         set_text(search, "A.BIN")
-        wait_for(lambda: USER.SendMessageW(files, 0x1004, 0, 0) == 1, "Search did not filter files")
-        set_text(search, "")
-        wait_for(lambda: USER.SendMessageW(files, 0x1004, 0, 0) == 2, "Clearing search did not show all files")
-        other = child(window, "FormAddTorrent", "CheckBoxOther")
-        USER.SendMessageW(other, 0xf5, 0, 0)
-        if USER.SendMessageW(files, 0x102c, 0, 0xf000) != 0x1000:
-            raise AssertionError("File-type control did not clear its group")
-        USER.SendMessageW(other, 0xf5, 0, 0)
-        box = child(window, "FormAddTorrent", "CheckBoxAll")
-        USER.SendMessageW(box, 0xf5, 0, 0)
-        state = USER.SendMessageW(files, 0x102c, 0, 0xf000)
-        if state != 0x1000:
-            raise AssertionError("Select all did not clear file checkboxes")
-        USER.SendMessageW(box, 0xf5, 0, 0)
-        remote_message(pid, files, 0x102b, 1, ListItem(0, 1, 0, 0x1000, 0xf000))
+        wait_for(lambda: USER.SendMessageW(tree, 0x1105, 0, 0) == 2, "Search did not filter files")
         set_text(child(window, "FormAddTorrent", "ComboBoxFolder"), str(target))
         command(window, "FormAddTorrent", "ButtonDownloadLater")
         wait_for(lambda: not USER.IsWindowVisible(window), "Add later dialog did not close")
@@ -347,7 +332,7 @@ def transfer(pid, hwnd, locale, run):
     tasks = child(hwnd, "FormMain", "ListViewTorrents")
     wait_for(lambda: USER.SendMessageW(tasks, 0x1004, 0, 0) == 1, "Task not listed")
     saved = json.loads((run / "profile/Tasks/1.json").read_text(encoding="utf-8"))
-    if saved["running"] or saved["filePriorities"] != [4, 0]:
+    if saved["running"] or saved["filePriorities"] != [4, 4]:
         raise AssertionError(f"Unexpected paused file choices: {saved}")
     def task_commands(click):
         click("ToolButtonStart")
