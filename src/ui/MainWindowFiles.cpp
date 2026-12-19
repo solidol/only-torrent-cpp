@@ -5,6 +5,7 @@
 #include "MainWindow.h"
 #include "Localization.h"
 #include <exception>
+#include <shellapi.h>
 
 void MainWindow::UpdateFiles(int task)
 {
@@ -34,7 +35,11 @@ void MainWindow::ShowFileCommands(POINT point)
 {
     const auto list = layout_.Find(L"ListViewFiles");
     const int task = TaskAtRow(ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED));
-    const int row = ListView_GetNextItem(list, -1, LVNI_SELECTED);
+    LVHITTESTINFO hit{};
+    hit.pt = point;
+    ::ScreenToClient(list, &hit.pt);
+    int row = ListView_SubItemHitTest(list, &hit);
+    if (row < 0) row = ListView_GetNextItem(list, -1, LVNI_SELECTED);
     if (task < 0 || row < 0) return;
     LVITEMW item{};
     item.mask = LVIF_PARAM;
@@ -44,7 +49,14 @@ void MainWindow::ShowFileCommands(POINT point)
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
     constexpr int priorities[]{0, 1, 2, 4, 6, 7};
-    constexpr int earlier = 7, later = 8;
+    constexpr int earlier = 7, later = 8, properties = 9, open = 10;
+    std::error_code error;
+    const auto path = transfers_.FilePath(task, file, false);
+    const bool exists = !path.empty() && std::filesystem::is_regular_file(path, error);
+    const bool complete = exists && !transfers_.FilePath(task, file, true).empty();
+    AppendMenuW(menu, MF_STRING | (exists ? 0 : MF_GRAYED), properties, Tr(L"ui.files.properties"));
+    AppendMenuW(menu, MF_STRING | (complete ? 0 : MF_GRAYED), open, Tr(L"ui.files.open"));
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     for (int index = 0; index < 6; ++index)
         AppendMenuW(menu, MF_STRING, index + 1, FilePriorityText(priorities[index]));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -56,6 +68,20 @@ void MainWindow::ShowFileCommands(POINT point)
     DestroyMenu(menu);
     if (!command) return;
     try {
+        if (command == properties || command == open) {
+            SHELLEXECUTEINFOW action{};
+            action.cbSize = sizeof(action);
+            action.fMask = SEE_MASK_FLAG_NO_UI | (command == properties ? SEE_MASK_INVOKEIDLIST : 0);
+            action.hwnd = m_hWnd;
+            action.lpVerb = command == properties ? L"properties" : L"open";
+            action.lpFile = path.c_str();
+            const auto parent = path.parent_path();
+            action.lpDirectory = parent.c_str();
+            action.nShow = SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&action))
+                MessageBox(Tr(L"ui.files.shellError"), Tr(L"form.FormMain.title"), MB_ICONERROR);
+            return;
+        }
         if (command == earlier || command == later)
             transfers_.ReorderFile(task, file, command == earlier ? -1 : 1);
         else {

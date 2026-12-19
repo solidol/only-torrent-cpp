@@ -69,6 +69,7 @@ public:
     void Remove(int task, bool deleteFiles);
     void Recheck(int task);
     std::filesystem::path Folder(int task) const;
+    std::filesystem::path FilePath(int task, int file, bool requireComplete) const;
     bool TakeDeleteError();
     std::vector<DownloadFile> Files(int task) const;
     void SetFilePriority(int task, int file, int priority);

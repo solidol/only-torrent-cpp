@@ -321,5 +321,9 @@
   "ui.task.usePex": "Шукати пірів через обмін пірами",
   "ui.task.superSeed": "Режим суперроздачі",
   "ui.task.invalidTracker": "Введіть по одному URL трекера HTTP, HTTPS або UDP у рядку.",
-  "ui.files.mixedPriority": "Різні"
+  "ui.files.mixedPriority": "Різні",
+  "ui.files.properties": "Властивості",
+  "ui.files.open": "Відкрити",
+  "ui.files.shellError": "Windows не вдалося відкрити файл або його властивості.",
+  "ui.update.available": "Доступне оновлення · {0}"
 }

@@ -382,6 +382,7 @@ LRESULT MainWindow::OnCommand(UINT, WPARAM wParam, LPARAM, BOOL& handled)
             ::ShowWindow(panel, show ? SW_SHOW : SW_HIDE);
             CheckMenuItem(GetMenu(), id, show ? MF_CHECKED : MF_UNCHECKED);
             layout_.Arrange();
+            ArrangeUpdateNotice();
         }
     }
     return 0;
@@ -423,6 +424,11 @@ void MainWindow::ScanWatchFolder()
 
 LRESULT MainWindow::OnTimer(UINT, WPARAM timer, LPARAM, BOOL& handled)
 {
+    if (timer == updateTimer) {
+        CheckForUpdate();
+        handled = TRUE;
+        return 0;
+    }
     handled = timer == transferTimer;
     if (handled) {
         try {
@@ -431,6 +437,7 @@ LRESULT MainWindow::OnTimer(UINT, WPARAM timer, LPARAM, BOOL& handled)
                 pendingShellArgument_.clear();
                 OpenArgument(argument);
             }
+            RefreshUpdateNotice();
             ScanWatchFolder();
             UpdateTransfers();
         } catch (const std::exception&) {

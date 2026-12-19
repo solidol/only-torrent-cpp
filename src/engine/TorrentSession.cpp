@@ -575,6 +575,26 @@ void TorrentSession::Recheck(int task)
     state_->ApplyQueue();
 }
 
+std::filesystem::path TorrentSession::FilePath(int task, int file, bool requireComplete) const
+{
+    const auto& entry = state_->entries.at(task);
+    const auto info = entry.handle.torrent_file();
+    if (!info || file < 0 || file >= info->num_files()) return {};
+    const lt::file_index_t index(file);
+    const auto& storage = info->files();
+    if (storage.pad_file_at(index)) return {};
+    if (requireComplete && storage.file_size(index)) {
+        std::vector<std::int64_t> progress;
+        entry.handle.file_progress(progress, lt::torrent_handle::piece_granularity);
+        if (static_cast<std::size_t>(file) >= progress.size() || progress[file] < storage.file_size(index))
+            return {};
+    }
+    const auto mapped = entry.task.plan.renamedFiles.find(file);
+    const auto relative = std::filesystem::u8path(
+        mapped == entry.task.plan.renamedFiles.end() ? storage.file_path(index) : mapped->second);
+    return SafeTorrentPath(relative) ? entry.task.folder / relative : std::filesystem::path{};
+}
+
 std::filesystem::path TorrentSession::Folder(int task) const
 {
     const auto& folder = state_->entries.at(task).task.folder;

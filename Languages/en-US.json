@@ -321,5 +321,9 @@
   "ui.task.usePex": "Find peers via peer exchange",
   "ui.task.superSeed": "Super-seeding mode",
   "ui.task.invalidTracker": "Enter one HTTP, HTTPS or UDP tracker URL per line.",
-  "ui.files.mixedPriority": "Mixed"
+  "ui.files.mixedPriority": "Mixed",
+  "ui.files.properties": "Properties",
+  "ui.files.open": "Open",
+  "ui.files.shellError": "Windows could not open the file or its properties.",
+  "ui.update.available": "Update available · {0}"
 }

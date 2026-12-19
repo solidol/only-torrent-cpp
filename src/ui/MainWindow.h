@@ -5,6 +5,7 @@
 #pragma once
 #include <map>
 #include <deque>
+#include <future>
 #include <atlbase.h>
 #include <atlapp.h>
 #include <atlwin.h>
@@ -59,6 +60,12 @@ private:
     void OpenLinkDialog(const std::wstring& initial = {});
     void AddTorrent(const TorrentSource& source);
     void UpdateTransfers();
+    void CheckForUpdate();
+    void RefreshUpdateNotice();
+    void ArrangeUpdateNotice();
+    static constexpr UINT_PTR updateTimer = 2;
+    HWND updateNotice_{};
+    std::future<std::wstring> updateCheck_;
     void SetDark(bool value);
     void LoadAppearance();
     LRESULT OnSettingsChanged(UINT, WPARAM, LPARAM, BOOL&);

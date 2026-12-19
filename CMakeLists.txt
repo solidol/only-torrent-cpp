@@ -31,6 +31,7 @@ add_executable(otorrent WIN32
     src/commands/ShellIntegration.cpp
     src/ui/MainWindow.cpp
     src/ui/MainWindowCommands.cpp
+    src/ui/MainWindowUpdates.cpp
     src/ui/MainWindowSpeed.cpp
     src/ui/MainWindowTray.cpp
     src/ui/MainWindowFiles.cpp

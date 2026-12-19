@@ -92,6 +92,10 @@ LRESULT MainWindow::OnCreate(UINT, WPARAM, LPARAM, BOOL& handled)
     progress_.Attach(layout_.Find(L"PaintBoxBlocks"));
     LoadAppearance();
     SetTimer(transferTimer, 1000);
+    SetTimer(updateTimer, 101 * 60 * 1000);
+    updateNotice_ = CreateWindowExW(0, WC_STATICW, L"", WS_CHILD | SS_RIGHT | SS_CENTERIMAGE,
+        0, 0, 0, 0, m_hWnd, nullptr, ::GetModuleHandleW(nullptr), nullptr);
+    CheckForUpdate();
     try {
         const auto profile = ProfileDirectory();
         if (profile.empty()) throw std::runtime_error("Profile unavailable");
@@ -114,7 +118,10 @@ LRESULT MainWindow::OnSize(UINT, WPARAM type, LPARAM, BOOL&)
     if (type == SIZE_MINIMIZED) {
         SetTray(true);
         if (trayVisible_) ShowWindow(SW_HIDE);
-    } else layout_.Arrange();
+    } else {
+        layout_.Arrange();
+        ArrangeUpdateNotice();
+    }
     return 0;
 }
 
