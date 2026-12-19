@@ -322,6 +322,7 @@
   "ui.task.superSeed": "Режим суперроздачі",
   "ui.task.invalidTracker": "Введіть по одному URL трекера HTTP, HTTPS або UDP у рядку.",
   "ui.files.mixedPriority": "Різні",
+  "ui.files.openFolder": "Відкрити папку",
   "ui.files.properties": "Властивості",
   "ui.files.open": "Відкрити",
   "ui.files.shellError": "Windows не вдалося відкрити файл або його властивості.",

@@ -301,10 +301,10 @@ void FormLayout::PopulateControl(int index)
         const auto zero = TrFormat(L"ui.rate", {L"0"});
         const auto down = TrFormat(L"ui.status.down", {zero});
         const auto up = TrFormat(L"ui.status.up", {zero});
-        const wchar_t* text[]{Tr(L"ui.status.ready"), down.c_str(), up.c_str()};
-        int partWidths[]{Scale(560), Scale(800), -1};
+        const wchar_t* text[]{Tr(L"ui.status.ready"), down.c_str(), up.c_str(), L"v" OT_VERSION_WIDE};
+        int partWidths[]{Scale(560), Scale(780), Scale(1000), -1};
         SendMessageW(control, SB_SETPARTS, std::size(partWidths), reinterpret_cast<LPARAM>(partWidths));
-        for (int i = 0; i < 3; ++i)
+        for (std::size_t i = 0; i < std::size(text); ++i)
             SendMessageW(control, SB_SETTEXTW, i, reinterpret_cast<LPARAM>(text[i]));
     }
 }
@@ -459,7 +459,9 @@ void FormLayout::Place(int index, Bounds bounds, int baseWidth, int baseHeight)
             MoveWindow(GetDlgItem(control, FirstRadioOption + i), Scale(14), Scale(23 + 27 * i),
                 std::max(0, scaled.width - Scale(28)), Scale(23), TRUE);
     if (node.kind == Kind::StatusBar) {
-        int widths[]{scaled.width / 2, std::min(scaled.width, scaled.width / 2 + Scale(240)), -1};
+        const int versionLeft = std::max(0, scaled.width - Scale(115));
+        const int first = versionLeft / 2;
+        int widths[]{first, first + (versionLeft - first) / 2, versionLeft, -1};
         SendMessageW(control, SB_SETPARTS, std::size(widths), reinterpret_cast<LPARAM>(widths));
     }
     if (node.kind == Kind::Panel || node.kind == Kind::GroupBox ||

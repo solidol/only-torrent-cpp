@@ -49,13 +49,16 @@ void MainWindow::ShowFileCommands(POINT point)
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
     constexpr int priorities[]{0, 1, 2, 4, 6, 7};
-    constexpr int earlier = 7, later = 8, properties = 9, open = 10;
+    constexpr int earlier = 7, later = 8, properties = 9, open = 10, openFolder = 11;
     std::error_code error;
     const auto path = transfers_.FilePath(task, file, false);
+    const auto parent = path.parent_path();
+    const bool hasFolder = !parent.empty() && std::filesystem::is_directory(parent, error);
     const bool exists = !path.empty() && std::filesystem::is_regular_file(path, error);
     const bool complete = exists && !transfers_.FilePath(task, file, true).empty();
     AppendMenuW(menu, MF_STRING | (exists ? 0 : MF_GRAYED), properties, Tr(L"ui.files.properties"));
     AppendMenuW(menu, MF_STRING | (complete ? 0 : MF_GRAYED), open, Tr(L"ui.files.open"));
+    AppendMenuW(menu, MF_STRING | (hasFolder ? 0 : MF_GRAYED), openFolder, Tr(L"ui.files.openFolder"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     for (int index = 0; index < 6; ++index)
         AppendMenuW(menu, MF_STRING, index + 1, FilePriorityText(priorities[index]));
@@ -68,14 +71,13 @@ void MainWindow::ShowFileCommands(POINT point)
     DestroyMenu(menu);
     if (!command) return;
     try {
-        if (command == properties || command == open) {
+        if (command == properties || command == open || command == openFolder) {
             SHELLEXECUTEINFOW action{};
             action.cbSize = sizeof(action);
             action.fMask = SEE_MASK_FLAG_NO_UI | (command == properties ? SEE_MASK_INVOKEIDLIST : 0);
             action.hwnd = m_hWnd;
             action.lpVerb = command == properties ? L"properties" : L"open";
-            action.lpFile = path.c_str();
-            const auto parent = path.parent_path();
+            action.lpFile = command == openFolder ? parent.c_str() : path.c_str();
             action.lpDirectory = parent.c_str();
             action.nShow = SW_SHOWNORMAL;
             if (!ShellExecuteExW(&action))
