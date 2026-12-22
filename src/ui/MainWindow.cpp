@@ -165,6 +165,7 @@ LRESULT MainWindow::OnNotify(UINT, WPARAM, LPARAM lParam, BOOL& handled)
         const int selected = TaskAtRow(ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED));
         UpdateTrackers(selected);
         UpdatePeers(selected);
+        UpdateEventLog(selected);
         UpdateFiles(selected);
     }
     return result;

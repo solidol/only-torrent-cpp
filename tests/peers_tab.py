@@ -27,7 +27,7 @@ def visible_peer(pid, listview):
     assert address
     try:
         fields = []
-        for column in (0, 1):
+        for column in range(4):
             item = (c.c_byte * 128)()
             struct.pack_into("<Iii", item, 0, 3, 0, column)
             struct.pack_into("<Qii", item, 24, address + 128, 100, -2)
@@ -113,8 +113,9 @@ def run(executable, root, use_fixture, flag):
         with wait_for(connect_peer, "Peer handshake failed", 12) as peer:
             wait_for(lambda: USER.SendMessageW(peers, 0x1004, 0, 0) == 1, "Connected peer missing", 10)
             entry = visible_peer(process.pid, peers)
-            assert entry[0][0] == "127.0.0.1", entry
+            assert entry[0] == ("127.0.0.1", -2), entry
             assert entry[1] == (("UA", flag) if use_fixture else ("Unknown", -2)), entry
+            assert all(text.endswith("KiB/s") for text, _ in entry[2:]), entry
             assert not use_fixture or USER.SendMessageW(peers, 0x1003, 1, 0), "Flag image list missing"
         wait_for(lambda: USER.SendMessageW(peers, 0x1004, 0, 0) == 0, "Disconnected peer still displayed", 10)
         close(window)

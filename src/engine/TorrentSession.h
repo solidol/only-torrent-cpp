@@ -4,6 +4,7 @@
 // +---------------------------------------------------------------------+
 #pragma once
 #include <cstdint>
+#include <ctime>
 #include <array>
 #include <filesystem>
 #include <memory>
@@ -48,6 +49,12 @@ struct PeerSnapshot {
     std::string ip;
     std::array<unsigned char, 16> address{};
     std::size_t addressSize{};
+    int downloadRate{}, uploadRate{};
+};
+
+struct TorrentEvent {
+    std::time_t time{};
+    std::wstring messageKey;
 };
 
 enum class TrackerState { Waiting, Announcing, Responded, Failed, Disabled };
@@ -82,7 +89,7 @@ public:
     void StartMagnet(const std::wstring& uri);
     std::vector<char> MagnetMetadata();
     void CancelMagnet();
-    std::vector<std::wstring> TakeEvents();
+    std::vector<TorrentEvent> Events(int task) const;
     bool HasTorrent(std::string_view hash) const;
     std::vector<TorrentSnapshot> Snapshot();
     std::vector<std::uint8_t> Pieces(int task);

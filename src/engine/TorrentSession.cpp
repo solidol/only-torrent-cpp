@@ -7,6 +7,7 @@
 #include "../storage/TaskStore.h"
 #include <algorithm>
 #include <chrono>
+#include <deque>
 #include <numeric>
 #include <stdexcept>
 #include <libtorrent/announce_entry.hpp>
@@ -140,6 +141,7 @@ struct TorrentSession::State {
         std::vector<lt::piece_index_t> deadlines;
         bool resumePending{};
         int tier{};
+        std::deque<TorrentEvent> events;
     };
     std::unique_ptr<TaskStore> store;
     lt::session session;
@@ -155,7 +157,6 @@ struct TorrentSession::State {
     void ApplyOrder(Entry& entry);
     void ApplyTier(Entry& entry, std::int64_t& size, std::int64_t& downloaded);
     void PollAlerts();
-    std::vector<std::wstring> events;
     void Checkpoint(bool closing);
     void SaveDht();
 };
@@ -241,7 +242,7 @@ int TorrentSession::State::Add(std::shared_ptr<lt::torrent_info> info, StoredTas
 
     entries.reserve(entries.size() + 1);
     auto handle = session.add_torrent(std::move(parameters));
-    entries.push_back({std::move(handle), std::move(task), {}, false, tier});
+    entries.push_back({std::move(handle), std::move(task), {}, false, tier, {}});
     return static_cast<int>(entries.size() - 1);
 }
 
@@ -469,11 +470,11 @@ bool TorrentSession::HasTorrent(std::string_view hash) const
         [&](const auto& entry) { return entry.task.hash == hash; });
 }
 
-std::vector<std::wstring> TorrentSession::TakeEvents()
+std::vector<TorrentEvent> TorrentSession::Events(int task) const
 {
-    std::vector<std::wstring> result;
-    if (state_) result.swap(state_->events);
-    return result;
+    if (!state_ || task < 0 || static_cast<std::size_t>(task) >= state_->entries.size()) return {};
+    const auto& events = state_->entries[task].events;
+    return {events.begin(), events.end()};
 }
 
 void TorrentSession::State::PollAlerts()
@@ -481,11 +482,21 @@ void TorrentSession::State::PollAlerts()
     std::vector<lt::alert*> alerts;
     session.pop_alerts(&alerts);
     for (const auto* alert : alerts) {
-        const wchar_t* event = nullptr;
-        if (lt::alert_cast<lt::torrent_finished_alert>(alert)) event = L"ui.event.finished";
-        else if (lt::alert_cast<lt::torrent_checked_alert>(alert)) event = L"ui.event.checked";
-        else if (lt::alert_cast<lt::torrent_error_alert>(alert)) event = L"ui.event.error";
-        if (event && events.size() < 200) events.emplace_back(event);
+        const auto record = [&](const lt::torrent_alert& source, const wchar_t* key) {
+            const auto entry = std::find_if(entries.begin(), entries.end(), [&](const auto& item) {
+                return item.handle == source.handle;
+            });
+            if (entry == entries.end()) return;
+            auto& events = entry->events;
+            if (events.size() == 200) events.pop_front();
+            events.push_back({std::time(nullptr), key});
+        };
+        if (const auto* finished = lt::alert_cast<lt::torrent_finished_alert>(alert))
+            record(*finished, L"ui.event.finished");
+        else if (const auto* checked = lt::alert_cast<lt::torrent_checked_alert>(alert))
+            record(*checked, L"ui.event.checked");
+        else if (const auto* error = lt::alert_cast<lt::torrent_error_alert>(alert))
+            record(*error, L"ui.event.error");
         if (lt::alert_cast<lt::torrent_delete_failed_alert>(alert)) deleteError = true;
         const auto saved = lt::alert_cast<lt::save_resume_data_alert>(alert);
         const auto failed = lt::alert_cast<lt::save_resume_data_failed_alert>(alert);
@@ -674,6 +685,8 @@ std::vector<PeerSnapshot> TorrentSession::Peers(int task) const
         const auto address = peer.ip.address();
         PeerSnapshot item;
         item.ip = address.to_string();
+        item.downloadRate = peer.payload_down_speed;
+        item.uploadRate = peer.payload_up_speed;
         if (address.is_v4()) {
             const auto bytes = address.to_v4().to_bytes();
             std::copy(bytes.begin(), bytes.end(), item.address.begin());

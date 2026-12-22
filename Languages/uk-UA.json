@@ -309,6 +309,8 @@
   "ui.proxy.invalid": "Перевірте адресу, порт та облікові дані проксі.",
   "ui.peers.tab": "Піри",
   "ui.peers.ip": "IP",
+  "ui.peers.downloadRate": "Приймання",
+  "ui.peers.uploadRate": "Віддача",
   "ui.peers.country": "Країна",
   "ui.peers.unknown": "Невідомо",
   "ui.peers.source": "IP Geolocation by DB-IP · db-ip.com",

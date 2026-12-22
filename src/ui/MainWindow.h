@@ -75,7 +75,8 @@ private:
     static LRESULT CALLBACK DrawSpeed(HWND window, UINT message, WPARAM, LPARAM, UINT_PTR, DWORD_PTR data);
     std::deque<std::pair<std::int64_t, std::int64_t>> rates_;
     ULONGLONG lastSpeedSample_{};
-    std::deque<std::wstring> log_;
+    std::wstring visibleLog_;
+    void UpdateEventLog(int task);
     void ScanWatchFolder();
     std::filesystem::path scannedFolder_;
     std::map<std::filesystem::path, std::filesystem::file_time_type> scannedFiles_;

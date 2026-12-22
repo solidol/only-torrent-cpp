@@ -21,15 +21,19 @@ void MainWindow::UpdatePeers(int task)
         if (country.empty()) country = Tr(L"ui.peers.unknown");
         LVITEMW item{};
         item.iItem = row;
-        item.mask = LVIF_TEXT;
+        item.mask = LVIF_TEXT | LVIF_IMAGE;
+        item.iImage = I_IMAGENONE;
         item.pszText = ip.data();
         if (row == ListView_GetItemCount(list)) {
             if (ListView_InsertItem(list, &item) < 0) break;
         } else ListView_SetItem(list, &item);
         item.iSubItem = 1;
-        item.mask |= LVIF_IMAGE;
         item.iImage = flag;
         item.pszText = country.data();
         ListView_SetItem(list, &item);
+        auto download = TrFormat(L"ui.rate", {std::to_wstring(peer.downloadRate / 1024)});
+        auto upload = TrFormat(L"ui.rate", {std::to_wstring(peer.uploadRate / 1024)});
+        ListView_SetItemText(list, row, 2, download.data());
+        ListView_SetItemText(list, row, 3, upload.data());
     }
 }

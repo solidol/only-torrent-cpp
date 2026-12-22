@@ -9,6 +9,7 @@
 #include "../commands/OpenTorrent.h"
 #include "../engine/TorrentSource.h"
 #include <exception>
+#include <cwchar>
 #include <algorithm>
 #include <iterator>
 #include <string>
@@ -195,19 +196,6 @@ void MainWindow::UpdateTransfers()
         uploadRate += task.uploadRate;
     }
     SampleSpeed(downloadRate, uploadRate);
-    const auto events = transfers_.TakeEvents();
-    if (!events.empty()) {
-        for (const auto& event : events) {
-            if (log_.size() == 200) log_.pop_front();
-            log_.emplace_back(Tr(event.c_str()));
-        }
-        std::wstring lines;
-        for (const auto& line : log_) lines += line + L"\r\n";
-        const auto memo = layout_.Find(L"MemoLog");
-        ::SetWindowTextW(memo, lines.c_str());
-        ::SendMessageW(memo, EM_SETSEL, WPARAM(-1), -1);
-        ::SendMessageW(memo, EM_SCROLLCARET, 0, 0);
-    }
     const auto selected = SelectedTasks();
     FilterAndSort(tasks);
     const bool remapped = tasks.size() != snapshots_.size() ||
@@ -281,11 +269,34 @@ LRESULT MainWindow::DrawTransferList(NMLVCUSTOMDRAW& drawing)
     return CDRF_DODEFAULT;
 }
 
+void MainWindow::UpdateEventLog(int task)
+{
+    const auto memo = layout_.Find(L"MemoLog");
+    if (!::IsWindowVisible(memo)) return;
+    std::wstring lines;
+    for (const auto& event : transfers_.Events(task)) {
+        std::tm local{};
+        wchar_t timestamp[24]{};
+        if (localtime_s(&local, &event.time) == 0)
+            std::wcsftime(timestamp, std::size(timestamp), L"%Y-%m-%d %H:%M:%S", &local);
+        lines += timestamp;
+        lines += L"  ";
+        lines += Tr(event.messageKey.c_str());
+        lines += L"\r\n";
+    }
+    if (lines == visibleLog_) return;
+    visibleLog_ = std::move(lines);
+    ::SetWindowTextW(memo, visibleLog_.c_str());
+    ::SendMessageW(memo, EM_SETSEL, WPARAM(-1), -1);
+    ::SendMessageW(memo, EM_SCROLLCARET, 0, 0);
+}
+
 void MainWindow::UpdateTransferDetails()
 {
     const int row = ListView_GetNextItem(layout_.Find(L"ListViewTorrents"), -1, LVNI_SELECTED);
     UpdateTrackers(TaskAtRow(row));
     UpdatePeers(TaskAtRow(row));
+    UpdateEventLog(TaskAtRow(row));
     const auto headline = layout_.Find(L"LabelProgress");
     const auto legend = layout_.Find(L"LabelBlockLegend");
     const auto info = layout_.Find(L"MemoInfo");
